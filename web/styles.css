@@ -7,6 +7,9 @@
   --panel-raised: #1b2a4a;
   --line: rgba(159, 181, 222, 0.14);
   --line-strong: rgba(159, 181, 222, 0.25);
+  /* Skillelinje der skal kunne ses på afstand, fx mellem fødselsdag og
+     huskelinjer på forsiden. --line er for svag til det. */
+  --divider: rgba(159, 181, 222, 0.45);
   --text: #f4f7ff;
   --muted: #9eacc9;
   --faint: #667694;
@@ -65,6 +68,7 @@
   --panel-raised: #f5f8fe;
   --line: rgba(24, 45, 88, 0.14);
   --line-strong: rgba(24, 45, 88, 0.26);
+  --divider: rgba(24, 45, 88, 0.34);
   --text: #0f1730;
   --muted: #4b5876;
   --faint: #6c7896;
@@ -659,7 +663,7 @@ input:hover, textarea:hover, select:hover { border-color: var(--field-line-hover
      gange skriftstørrelsen. Dato og fødselsdagsnavn er sat til at
      kunne læses fra ca. 2,6 m, temperaturen fra ca. 1,9 m. */
   --fs-kæmpe: clamp(42px, 6.9vw, 150px);
-  --fs-klokke: clamp(30px, 4.4vw, 96px);
+  --fs-klokke: clamp(34px, 6.4vw, 140px);
   /* Tolv kolonner er 162 px brede, og en tocifret vaerdi som 17°
      fylder 165 px ved 105 px skrift. Derfor er 100 px valgt, saa
      de længste værdier stadig passer inden for egen kolonne. */
@@ -669,15 +673,33 @@ input:hover, textarea:hover, select:hover { border-color: var(--field-line-hover
   --fs-lille: clamp(14px, 1.5vw, 32px);
 }
 
-/* Topbaren er dyr i højde på en vægskærm. På forsiden skrumper den til en
-   menulinje, og på alle andre sider er den uændret. */
-body.paa-forside .topbar { min-height: 0; padding: 6px clamp(14px, 1.6vw, 32px); }
+/* Topbaren er dyr i højde på en vægskærm. På forsiden skjules brand og
+   ur, og de tilbageværende knapper (forbindelse, tema, opdater,
+   indstillinger, genindlæs) lægges ind på selve menulinjen, så de to
+   rækker bliver til én. På alle andre sider er topbaren uændret. */
 body.paa-forside .brand-block,
 body.paa-forside .topbar-center { display: none; }
-body.paa-forside .topbar { grid-template-columns: 1fr; }
-body.paa-forside .connection-pill,
-body.paa-forside .icon-button { min-height: 30px; font-size: 0.68rem; }
-body.paa-forside .main-nav { top: 0; padding: 4px clamp(14px, 1.6vw, 32px); }
+body.paa-forside .topbar {
+  height: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  backdrop-filter: none;
+  overflow: visible;
+}
+body.paa-forside .topbar-actions {
+  grid-area: 1 / 1 / 2 / -1;
+  position: absolute;
+  top: 0;
+  right: clamp(14px, 1.6vw, 32px);
+  height: 43px; /* samme højde som menulinjen nedenfor */
+  align-items: center;
+}
+body.paa-forside .icon-button { width: 34px; height: 34px; min-height: 34px; font-size: 0.72rem; }
+body.paa-forside .connection-pill { min-height: 34px; font-size: 0.68rem; }
+/* Plads til knapperne i højre side, så menupunkterne ikke løber ind under dem. */
+body.paa-forside .main-nav { top: 0; padding: 4px clamp(14px, 1.6vw, 32px); padding-right: clamp(300px, 24vw, 380px); }
 body.paa-forside .nav-button { min-height: 34px; font-size: 0.76rem; }
 
 .forside-head { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: clamp(14px, 1.6vw, 32px); }
@@ -746,7 +768,7 @@ body.paa-forside .nav-button { min-height: 34px; font-size: 0.76rem; }
 /* Huskelinjer. De ligger under fødselsdagen og er skjult helt, indtil
    der faktisk er noget at huske, så en tom forside ikke får en tom
    boks med et "Husk"-overskrift. */
-.forside-hints { display: flex; flex-direction: column; gap: clamp(6px, 0.8vh, 16px); margin-top: clamp(10px, 2vh, 32px); padding-top: clamp(10px, 2vh, 28px); border-top: 2px solid var(--line); }
+.forside-hints { display: flex; flex-direction: column; gap: clamp(6px, 0.8vh, 16px); margin-top: clamp(12px, 2.4vh, 36px); padding-top: clamp(12px, 2.4vh, 32px); border-top: 3px solid var(--divider); }
 .forside-hints[hidden] { display: none; }
 .forside-hint { display: flex; align-items: baseline; gap: 0.5em; margin: 0; padding: clamp(6px, 1vh, 14px) clamp(12px, 1.2vw, 26px); border: 3px solid var(--yellow); border-radius: clamp(14px, 1.4vw, 30px); background: var(--yellow-soft); color: var(--yellow); font-size: var(--fs-mellem); font-weight: 850; line-height: 1.06; letter-spacing: -0.015em; }
 /* En klokke (U+1F514) fortæller at det er en huskelinje, ikke kun
