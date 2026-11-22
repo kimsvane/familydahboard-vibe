@@ -149,6 +149,62 @@ class CameraUpdate(Model):
     sort_order: Optional[int] = Field(default=None, ge=0, le=10000)
 
 
+class SonosSpeakerCreate(Model):
+    name: str = Field(default="", max_length=120)
+    host: str = Field(min_length=3, max_length=300)
+
+
+class SonosSpeakerUpdate(Model):
+    name: Optional[str] = Field(default=None, max_length=120)
+    host: Optional[str] = Field(default=None, min_length=3, max_length=300)
+
+
+class SonosCommand(Model):
+    action: Literal[
+        "play",
+        "pause",
+        "stop",
+        "next",
+        "previous",
+        "volume",
+        "volume_relative",
+        "group_volume",
+        "mute",
+        "line_in",
+        "join",
+        "unjoin",
+        "unjoin_all",
+        "party",
+        "play_favorite",
+    ]
+    speaker_id: str = Field(default="", max_length=80)
+    target_id: str = Field(default="", max_length=80)
+    favorite_id: str = Field(default="", max_length=80)
+    value: Optional[int] = Field(default=None, ge=-100, le=100)
+
+
+class SonosFavoriteAction(Model):
+    favorite_id: str = Field(min_length=1, max_length=80)
+
+
+class SonosSceneTarget(Model):
+    speaker_id: str = Field(min_length=1, max_length=80)
+    volume: int = Field(default=0, ge=0, le=100)
+    mute: bool = False
+
+
+class SonosSceneGroup(Model):
+    coordinator_id: str = Field(min_length=1, max_length=80)
+    member_ids: list[str] = Field(default_factory=list, max_length=40)
+
+
+class SonosSceneCreate(Model):
+    name: str = Field(min_length=1, max_length=120)
+    targets: list[SonosSceneTarget] = Field(default_factory=list, max_length=40)
+    groups: list[SonosSceneGroup] = Field(default_factory=list, max_length=20)
+    favorite_id: str = Field(default="", max_length=80)
+
+
 class SettingsUpdate(Model):
     display_name: Optional[str] = Field(default=None, max_length=120)
     header_title: Optional[str] = Field(default=None, max_length=120)
@@ -187,6 +243,8 @@ class SettingsUpdate(Model):
     reolink_poll_seconds: Optional[int] = Field(default=None, ge=2, le=60)
     reolink_close_delay: Optional[int] = Field(default=None, ge=0, le=60)
     reolink_live_delay: Optional[int] = Field(default=None, ge=0, le=60)
+    sonos_enabled: Optional[bool] = None
+    sonos_poll_seconds: Optional[int] = Field(default=None, ge=2, le=60)
     log_level: Optional[Literal["error", "warning", "info", "debug"]] = None
     today_layout_mode: Optional[Literal["auto", "manual"]] = None
     today_layout: Optional[str] = Field(default=None, max_length=20000)

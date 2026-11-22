@@ -43,6 +43,16 @@ DEFAULT_SETTINGS = {
     "reolink_poll_seconds": "5",
     "reolink_close_delay": "0",
     "reolink_live_delay": "3",
+    # Sonos. Højtalere, hurtige favoritter og scener gemmes som JSON-lister,
+    # så de kan tilføjes uden en SQL-migration.
+    "sonos_enabled": "false",
+    "sonos_poll_seconds": "5",
+    "sonos_speakers": "[]",
+    "sonos_favorites": "[]",
+    "sonos_scenes": "[]",
+    "sonos_last_sync": "",
+    "sonos_last_error": "",
+    "sonos_last_discovery": "",
     # Aula. Adgangstokens er hemmeligheder og skjules i settings-svaret.
     "aula_enabled": "false",
     "aula_access_token": "",

@@ -69,6 +69,7 @@
       <button class="nav-button" data-view="birthdays" type="button">Fødselsdage</button>
       <button class="nav-button" data-view="widgets" type="button">Widgets</button>
       <button class="nav-button" data-view="cameras" type="button">Kameraer</button>
+      <button class="nav-button" data-view="sonos" type="button">Sonos</button>
       <button class="nav-button" data-view="settings" type="button">Indstillinger</button>
       <button class="nav-button" data-view="layout" type="button">Layout</button>
     </nav>
@@ -322,6 +323,41 @@
         </div>
       </section>
 
+      <section id="view-sonos" class="view" data-view-panel="sonos">
+        <div class="section-heading">
+          <div><p class="eyebrow">Lokal lyd</p><h1>Sonos</h1></div>
+          <div class="section-actions">
+            <button class="button secondary" id="sonos-refresh" type="button">Opdater</button>
+            <button class="button secondary" id="sonos-discover" type="button">Find højtalere</button>
+            <button class="button primary" id="sonos-add" type="button">Tilføj højtaler</button>
+          </div>
+        </div>
+        <p class="section-copy">Sonos styres direkte på dit netværk – ingen konto eller cloud. Tilføj højtalernes IP-adresser, eller brug “Find højtalere”, hvis appen kører med host-netværk.</p>
+        <div id="sonos-status" class="sonos-status"></div>
+
+        <section class="panel sonos-block">
+          <div class="panel-heading"><div><p class="eyebrow">Ét tryk</p><h2>Scener</h2></div><button class="button secondary" id="sonos-save-scene" type="button">Gem scene fra nu</button></div>
+          <div id="sonos-scenes" class="sonos-scenes"></div>
+        </section>
+
+        <h2 class="sonos-subhead">Højtalere</h2>
+        <div id="sonos-grid" class="sonos-grid"></div>
+
+        <section class="panel sonos-block">
+          <div class="panel-heading">
+            <div><p class="eyebrow">Kilder</p><h2>Favoritter</h2></div>
+            <div class="sonos-target"><label for="sonos-target-select">Afspil på</label><select id="sonos-target-select"></select></div>
+          </div>
+          <div id="sonos-quick-favorites" class="sonos-chips"></div>
+          <div id="sonos-favorites" class="sonos-favorites"></div>
+        </section>
+
+        <section class="panel sonos-block">
+          <div class="panel-heading"><div><p class="eyebrow">Zoner</p><h2>Grupper</h2></div><button class="button secondary" id="sonos-unjoin-all" type="button">Adskil alle</button></div>
+          <div id="sonos-groups" class="sonos-groups"></div>
+        </section>
+      </section>
+
       <section id="view-layout" class="view" data-view-panel="layout">
         <div class="section-heading">
           <div><p class="eyebrow">I dag-siden</p><h1>Layout</h1></div>
@@ -542,6 +578,17 @@
                 <div><label for="setting-reolink-live">Start live-feed efter (sekunder)</label><input id="setting-reolink-live" name="reolink_live_delay" type="number" min="0" max="60" step="1"></div>
               </div>
               <button class="button primary" type="submit">Gem kamera-indstillinger</button>
+            </form>
+          </article>
+          <article class="panel settings-card wide">
+            <div class="panel-heading"><div><p class="eyebrow">Lokal lyd</p><h2>Sonos</h2></div><span class="muted">Højtalere tilføjes under “Sonos”</span></div>
+            <form id="sonos-settings-form" class="stack-form">
+              <label class="check-label"><input type="checkbox" name="sonos_enabled"> Aktivér Sonos-styring</label>
+              <div class="form-row">
+                <div><label for="setting-sonos-poll">Opdateringsinterval (sekunder)</label><input id="setting-sonos-poll" name="sonos_poll_seconds" type="number" min="2" max="60" step="1"></div>
+              </div>
+              <p class="muted small-copy">Sonos styres direkte via UPnP på port 1400. Automatisk opdagelse kræver host-netværk i Docker; faste IP-adresser virker altid.</p>
+              <button class="button primary" type="submit">Gem Sonos-indstillinger</button>
             </form>
           </article>
           <article class="panel settings-card">

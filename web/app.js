@@ -25,6 +25,9 @@ const state = {
   calendars: [],
   eventReminders: [],
   cameras: [],
+  sonos: null,
+  sonosTimer: null,
+  sonosBusy: false,
   cameraBroken: new Set(),
   cameraLive: new Set(),
   detectKey: null,
@@ -190,6 +193,8 @@ function showLogin() {
   if (state.refreshTimer) window.clearInterval(state.refreshTimer);
   if (state.cameraTimer) window.clearInterval(state.cameraTimer);
   state.cameraTimer = null;
+  if (state.sonosTimer) window.clearInterval(state.sonosTimer);
+  state.sonosTimer = null;
   if (state.cameraRetryTimer) window.clearTimeout(state.cameraRetryTimer);
   state.cameraRetryTimer = null;
   if (state.themeTimer) window.clearInterval(state.themeTimer);
@@ -1321,6 +1326,11 @@ function renderSettings(summary) {
   reolinkForm.elements.reolink_poll_seconds.value = settings.reolink_poll_seconds || 5;
   reolinkForm.elements.reolink_close_delay.value = settings.reolink_close_delay ?? 0;
   reolinkForm.elements.reolink_live_delay.value = settings.reolink_live_delay ?? 3;
+  const sonosForm = $("#sonos-settings-form");
+  if (sonosForm) {
+    sonosForm.elements.sonos_enabled.checked = settings.sonos_enabled === true || settings.sonos_enabled === "true";
+    sonosForm.elements.sonos_poll_seconds.value = settings.sonos_poll_seconds || 5;
+  }
   const loggingForm = $("#logging-form");
   if (loggingForm) loggingForm.elements.log_level.value = settings.log_level || "warning";
 }
@@ -1732,6 +1742,433 @@ async function testCamera(cameraId) {
   }
 }
 
+/* ------------------------------------------------------------------ Sonos */
+
+function sonosStateLabel(value) {
+  const labels = {
+    PLAYING: "Afspiller",
+    PAUSED_PLAYBACK: "Pause",
+    STOPPED: "Stoppet",
+    TRANSITIONING: "Skifter",
+  };
+  return labels[value] || (value ? String(value) : "Ukendt");
+}
+
+function sonosNameForHost(host) {
+  return (state.sonos?.speakers || []).find((speaker) => speaker.host === host)?.name || host || "";
+}
+
+function renderSonosStatus() {
+  const target = $("#sonos-status");
+  if (!target || !state.sonos) return;
+  const sonos = state.sonos;
+  const online = (sonos.speakers || []).filter((speaker) => speaker.online === true).length;
+  const total = (sonos.speakers || []).length;
+  const label = !sonos.enabled
+    ? "Slået fra i indstillingerne"
+    : total
+      ? `${online}/${total} højtalere online`
+      : "Ingen højtalere tilføjet";
+  const detail = sonos.last_error
+    || (!sonos.discovery_available ? "Automatisk opdagelse kræver host-netværk – tilføj IP-adresser manuelt." : "")
+    || (sonos.last_sync ? `Sidst opdateret ${formatTime(sonos.last_sync)}` : "Endnu ikke opdateret");
+  target.innerHTML = `<span class="status-badge ${sonos.enabled && online ? "ok" : "error"}">${escapeHtml(label)}</span><span class="muted small-copy">${escapeHtml(detail)}</span>`;
+}
+
+function renderSonosSpeakers() {
+  const target = $("#sonos-grid");
+  if (!target || !state.sonos) return;
+  const speakers = state.sonos.speakers || [];
+  if (!speakers.length) {
+    target.innerHTML = `<div class="empty-state sonos-empty">Ingen højtalere endnu. Tilføj en IP-adresse, eller prøv “Find højtalere”.</div>`;
+    return;
+  }
+  const quick = state.sonos.quick_favorites || [];
+  target.innerHTML = speakers.map((speaker) => {
+    const track = speaker.track || {};
+    const memberNames = [...new Set((speaker.members || []).map(sonosNameForHost))].filter(Boolean);
+    const groupText = speaker.coordinator_name
+      ? `${speaker.coordinator_name}${memberNames.length > 1 ? ` · ${memberNames.length} rum` : ""}`
+      : "Ingen gruppe";
+    const joinOptions = speakers
+      .filter((item) => item.id !== speaker.id)
+      .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`)
+      .join("");
+    const favoriteOptions = quick
+      .map((fav) => `<option value="${escapeHtml(fav.id)}">${escapeHtml(fav.title)}</option>`)
+      .join("");
+    const volume = Number(speaker.volume) || 0;
+    return `<article class="sonos-card ${speaker.online ? "" : "is-offline"}" data-speaker-id="${escapeHtml(speaker.id)}">
+      <header class="sonos-header">
+        <div class="sonos-name"><strong>${escapeHtml(speaker.name)}</strong><span>${escapeHtml(speaker.host)} · ${escapeHtml(speaker.online ? sonosStateLabel(speaker.state) : (speaker.error || "Offline"))}</span></div>
+        <div class="sonos-actions">
+          <button class="icon-button" data-sonos-test type="button" title="Test forbindelse" aria-label="Test forbindelse">✓</button>
+          <button class="icon-button" data-sonos-edit type="button" title="Rediger" aria-label="Rediger">✎</button>
+          <button class="icon-button" data-sonos-delete type="button" title="Slet" aria-label="Slet">×</button>
+        </div>
+      </header>
+      <div class="sonos-now">
+        ${track.art ? `<img class="sonos-art" src="${escapeHtml(track.art)}" alt="">` : `<span class="sonos-art sonos-art--empty">♪</span>`}
+        <div class="sonos-track">
+          <strong>${escapeHtml(track.title || (speaker.online ? "Intet afspilles" : "—"))}</strong>
+          <span>${escapeHtml([track.artist, track.album].filter(Boolean).join(" · "))}</span>
+          <span class="sonos-source">${escapeHtml(speaker.source || sonosStateLabel(speaker.state))}</span>
+        </div>
+      </div>
+      <div class="sonos-transport">
+        <button class="sonos-control" data-sonos-action="previous" type="button" aria-label="Forrige">⏮</button>
+        <button class="sonos-control primary-control" data-sonos-action="play" type="button" aria-label="Afspil">▶</button>
+        <button class="sonos-control" data-sonos-action="pause" type="button" aria-label="Pause">⏸</button>
+        <button class="sonos-control" data-sonos-action="stop" type="button" aria-label="Stop">⏹</button>
+        <button class="sonos-control" data-sonos-action="next" type="button" aria-label="Næste">⏭</button>
+      </div>
+      <div class="sonos-volume">
+        <button class="sonos-control" data-sonos-action="mute" type="button" aria-label="Lyd fra eller ti">${speaker.mute ? "🔇" : "🔊"}</button>
+        <input type="range" min="0" max="100" step="1" value="${volume}" data-sonos-volume aria-label="Lydstyrke">
+        <span class="sonos-volume-value">${volume}%</span>
+      </div>
+      <div class="sonos-group-row">
+        <span class="sonos-group-label">Gruppe: <b>${escapeHtml(groupText)}</b></span>
+        <select data-sonos-join aria-label="Slut dig til højtaler"><option value="">Vælg højtaler…</option>${joinOptions}</select>
+        <button class="button secondary" data-sonos-action="join" type="button">Join</button>
+        <button class="button secondary" data-sonos-action="unjoin" type="button">Forlad</button>
+        <button class="button secondary" data-sonos-action="party" type="button">Party</button>
+      </div>
+      <div class="sonos-extra">
+        <button class="button secondary" data-sonos-action="line_in" type="button">Line-in</button>
+        <select data-sonos-favorite aria-label="Vælg favorit"><option value="">Vælg favorit…</option>${favoriteOptions}</select>
+        <button class="button secondary" data-sonos-action="play_favorite" type="button">Afspil favorit</button>
+      </div>
+    </article>`;
+  }).join("");
+}
+
+function renderSonosFavorites() {
+  const select = $("#sonos-target-select");
+  if (select && state.sonos) {
+    const speakers = state.sonos.speakers || [];
+    const previous = select.value;
+    select.innerHTML = speakers
+      .map((speaker) => `<option value="${escapeHtml(speaker.id)}">${escapeHtml(speaker.name)}</option>`)
+      .join("");
+    if (previous && speakers.some((speaker) => speaker.id === previous)) select.value = previous;
+  }
+  const quickTarget = $("#sonos-quick-favorites");
+  if (quickTarget) {
+    const quick = state.sonos?.quick_favorites || [];
+    quickTarget.innerHTML = quick.length
+      ? quick.map((fav) => `<button class="sonos-chip" data-sonos-play-favorite="${escapeHtml(fav.id)}" type="button">▶ ${escapeHtml(fav.title)}</button>`).join("")
+      : `<span class="muted small-copy">Ingen hurtige favoritter endnu. Klik stjernen på en favorit nedenfor.</span>`;
+  }
+  const listTarget = $("#sonos-favorites");
+  if (!listTarget) return;
+  const favorites = state.sonos?.favorites || [];
+  if (!favorites.length) {
+    listTarget.innerHTML = `<div class="empty-state">Ingen favoritter fundet. Tjek at en højtaler er online, og at der findes favoritter i Sonos-appen.</div>`;
+    return;
+  }
+  listTarget.innerHTML = favorites.map((fav) => `<div class="sonos-favorite ${fav.quick ? "is-quick" : ""}">
+    <button class="sonos-favorite-play" data-sonos-play-favorite="${escapeHtml(fav.id)}" type="button" title="Afspil" aria-label="Afspil ${escapeHtml(fav.title)}">▶</button>
+    <div class="sonos-favorite-copy"><strong>${escapeHtml(fav.title)}</strong><span>${escapeHtml(fav.uri)}</span></div>
+    <button class="sonos-star ${fav.quick ? "active" : ""}" data-sonos-toggle-favorite="${escapeHtml(fav.id)}" type="button" title="${fav.quick ? "Fjern fra hurtige" : "Føj til hurtige"}">${fav.quick ? "★" : "☆"}</button>
+  </div>`).join("");
+}
+
+function renderSonosGroups() {
+  const target = $("#sonos-groups");
+  if (!target || !state.sonos) return;
+  const speakers = state.sonos.speakers || [];
+  const groups = new Map();
+  speakers.forEach((speaker) => {
+    const id = speaker.coordinator || speaker.host;
+    if (!groups.has(id)) {
+      // Grupplydstyrke skal sendes til en højtaler vi kender id'et på,
+      // ikke til IP-adressen – ellers afvises kommandoen af backend.
+      const coordinatorSpeaker = speakers.find((item) => item.host === id) || speaker;
+      groups.set(id, { id, speakerId: coordinatorSpeaker.id, coordinator: speaker.coordinator_name || speaker.name, members: [], online: false, volume: 0 });
+    }
+    const group = groups.get(id);
+    group.online = group.online || speaker.online === true;
+    if (speaker.host === id) group.volume = Number(speaker.volume) || 0;
+    [...new Set((speaker.members || []).map(sonosNameForHost))].filter(Boolean).forEach((name) => {
+      if (!group.members.includes(name)) group.members.push(name);
+    });
+  });
+  const list = [...groups.values()];
+  target.innerHTML = list.length
+    ? list.map((group) => `<div class="sonos-group ${group.online ? "" : "is-offline"}">
+        <div class="sonos-group-copy"><strong>${escapeHtml(group.coordinator)}</strong><span>${escapeHtml(group.members.join(", ") || "Kun denne højtaler")}</span></div>
+        <div class="sonos-group-volume"><input type="range" min="0" max="100" step="1" value="${group.volume}" data-sonos-group-volume="${escapeHtml(group.speakerId)}" aria-label="Grupplydstyrke"><span>${group.volume}%</span></div>
+        <span class="status-badge ${group.online ? "ok" : "error"}">${group.online ? "Aktiv" : "Offline"}</span>
+      </div>`).join("")
+    : `<div class="empty-state">Ingen højtalere endnu.</div>`;
+}
+
+function renderSonosScenes() {
+  const target = $("#sonos-scenes");
+  if (!target || !state.sonos) return;
+  const scenes = state.sonos.scenes || [];
+  target.innerHTML = scenes.length
+    ? scenes.map((scene) => `<div class="sonos-scene">
+        <button class="sonos-scene-play" data-sonos-apply-scene="${escapeHtml(scene.id)}" type="button">▶ ${escapeHtml(scene.name)}</button>
+        <button class="icon-button" data-sonos-delete-scene="${escapeHtml(scene.id)}" type="button" aria-label="Slet scene">×</button>
+      </div>`).join("")
+    : `<span class="muted small-copy">Ingen scener endnu. Tryk “Gem scene fra nu” for at gemme lydstyrker og grupper, som de ser ud lige nu.</span>`;
+}
+
+function renderSonos() {
+  renderSonosStatus();
+  renderSonosSpeakers();
+  renderSonosFavorites();
+  renderSonosGroups();
+  renderSonosScenes();
+}
+
+async function loadSonos(silent = false) {
+  if (state.sonosBusy) return;
+  state.sonosBusy = true;
+  try {
+    state.sonos = await api("/api/sonos");
+    renderSonos();
+    // Undgå at hvert manuel kald eller hver kommando efterlader en ekstra
+    // timer, så der med tiden kører mange polling-loops oveni hinanden.
+    if (state.sonosTimer) {
+      window.clearInterval(state.sonosTimer);
+      state.sonosTimer = null;
+    }
+    if (state.activeView === "sonos") {
+      const seconds = Math.max(5, Number(state.sonos.poll_seconds) || 5);
+      state.sonosTimer = window.setInterval(() => loadSonos(true), seconds * 1000);
+    }
+  } catch (error) {
+    if (!silent) showToast(error.message, true);
+  } finally {
+    state.sonosBusy = false;
+  }
+}
+
+async function sonosCommand(speakerId, action, extra = {}) {
+  try {
+    const result = await api("/api/sonos/command", {
+      method: "POST",
+      body: { speaker_id: speakerId, action, ...extra },
+    });
+    if (result.message) showToast(result.message);
+    await loadSonos(true);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function testSonosSpeaker(speakerId) {
+  try {
+    const result = await api(`/api/sonos/speakers/${encodeURIComponent(speakerId)}/test`, { method: "POST" });
+    showToast(result.message || (result.ok ? "Højtaleren svarer" : "Test fejlede"), !result.ok);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function deleteSonosSpeaker(speakerId) {
+  if (!window.confirm("Vil du fjerne denne Sonos-højtaler?")) return;
+  try {
+    await api(`/api/sonos/speakers/${encodeURIComponent(speakerId)}`, { method: "DELETE" });
+    showToast("Højtaleren er fjernet");
+    await loadSonos(true);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+function openSonosSpeakerModal(speaker = null) {
+  const body = `${field("Navn", "name", speaker?.name || "", "text", "maxlength=120 placeholder='Stue'")}${field("IP-adresse", "host", speaker?.host || "", "text", "required maxlength=300 placeholder='192.168.1.42'")}<p class="muted small-copy">Sonos bruger IP-adressen direkte via UPnP på port 1400. Hostnavne og Sonos-cloud kan ikke bruges.</p>`;
+  openModal(speaker ? "Rediger højtaler" : "Tilføj højtaler", body, async (values) => {
+    const payload = { name: values.name || "", host: (values.host || "").trim() };
+    await api(
+      speaker ? `/api/sonos/speakers/${encodeURIComponent(speaker.id)}` : "/api/sonos/speakers",
+      { method: speaker ? "PATCH" : "POST", body: payload },
+    );
+    showToast(speaker ? "Højtaleren er opdateret" : "Højtaleren er tilføjet");
+    await loadSonos(true);
+  }, speaker ? "Gem ændringer" : "Tilføj");
+}
+
+function openSonosSceneModal() {
+  const speakers = (state.sonos?.speakers || []).filter((speaker) => speaker.online);
+  if (!speakers.length) {
+    showToast("Ingen højtalere online – kan ikke gemme en scene", true);
+    return;
+  }
+  const favoriteOptions = (state.sonos?.quick_favorites || [])
+    .map((fav) => `<option value="${escapeHtml(fav.id)}">${escapeHtml(fav.title)}</option>`)
+    .join("");
+  const body = `${field("Navn på scenen", "name", "", "text", "required maxlength=120 placeholder='Morgen'")}
+    <label for="field-favorite_id">Afspil favorit (valgfrit)</label>
+    <select id="field-favorite_id" name="favorite_id"><option value="">Ingen – gem kun lyd og grupper</option>${favoriteOptions}</select>
+    <label class="check-label"><input type="checkbox" name="capture" checked> Gem nuværende lydstyrke og grupper</label>
+    <p class="muted small-copy">Scenen gemmer lydstyrke, mute og gruppe for hver online højtaler. Vælg en favorit, hvis scenen også skal starte musik.</p>`;
+  openModal("Gem Sonos-scene", body, async (values) => {
+    const capture = values.capture === "on";
+    const targets = capture
+      ? speakers.map((speaker) => ({ speaker_id: speaker.id, volume: Number(speaker.volume) || 0, mute: Boolean(speaker.mute) }))
+      : [];
+    const groups = new Map();
+    if (capture) {
+      speakers.forEach((speaker) => {
+        const id = speaker.coordinator || speaker.host;
+        if (!groups.has(id)) groups.set(id, { coordinator_id: id, member_ids: [] });
+        speaker.members?.forEach((host) => {
+          const member = speakers.find((item) => item.host === host);
+          if (member && member.id !== id && !groups.get(id).member_ids.includes(member.id)) {
+            groups.get(id).member_ids.push(member.id);
+          }
+        });
+      });
+    }
+    await api("/api/sonos/scenes", {
+      method: "POST",
+      body: {
+        name: values.name,
+        targets,
+        groups: [...groups.values()].filter((group) => group.member_ids.length),
+        favorite_id: values.favorite_id || "",
+      },
+    });
+    showToast("Scenen er gemt");
+    await loadSonos(true);
+  }, "Gem scene");
+}
+
+async function applySonosScene(sceneId) {
+  try {
+    const result = await api(`/api/sonos/scenes/${encodeURIComponent(sceneId)}/apply`, { method: "POST" });
+    showToast(result.message || "Scenen er aktiveret");
+    await loadSonos(true);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function deleteSonosScene(sceneId) {
+  if (!window.confirm("Vil du slette denne scene?")) return;
+  try {
+    await api(`/api/sonos/scenes/${encodeURIComponent(sceneId)}`, { method: "DELETE" });
+    showToast("Scenen er slettet");
+    await loadSonos(true);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function playSonosFavorite(favoriteId) {
+  const speakerId = $("#sonos-target-select")?.value || state.sonos?.speakers?.[0]?.id;
+  if (!speakerId) {
+    showToast("Tilføj en højtaler først", true);
+    return;
+  }
+  await sonosCommand(speakerId, "play_favorite", { favorite_id: favoriteId });
+}
+
+async function toggleSonosFavorite(favoriteId) {
+  const favorite = (state.sonos?.favorites || []).find((item) => item.id === favoriteId);
+  const method = favorite?.quick ? "DELETE" : "POST";
+  try {
+    await api(method === "DELETE"
+      ? `/api/sonos/favorites/${encodeURIComponent(favoriteId)}`
+      : "/api/sonos/favorites", { method, ...(method === "POST" ? { body: { favorite_id: favoriteId } } : {}) });
+    await loadSonos(true);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+function handleSonosFavoriteClick(event) {
+  const play = event.target.closest("[data-sonos-play-favorite]");
+  if (play) return playSonosFavorite(play.dataset.sonosPlayFavorite);
+  const toggle = event.target.closest("[data-sonos-toggle-favorite]");
+  if (toggle) return toggleSonosFavorite(toggle.dataset.sonosToggleFavorite);
+}
+
+function bindSonosEvents() {
+  $("#sonos-refresh")?.addEventListener("click", async () => {
+    const button = $("#sonos-refresh");
+    button.disabled = true;
+    try {
+      await api("/api/sonos/refresh", { method: "POST" });
+      await loadSonos(true);
+      showToast("Sonos er opdateret");
+    } catch (error) {
+      showToast(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("#sonos-add")?.addEventListener("click", () => openSonosSpeakerModal());
+  $("#sonos-save-scene")?.addEventListener("click", openSonosSceneModal);
+  $("#sonos-unjoin-all")?.addEventListener("click", () => sonosCommand("", "unjoin_all"));
+  $("#sonos-discover")?.addEventListener("click", async () => {
+    const button = $("#sonos-discover");
+    button.disabled = true;
+    try {
+      const result = await api("/api/sonos/discover", { method: "POST" });
+      showToast(result.message || "Søgning afsluttet");
+      await loadSonos(true);
+    } catch (error) {
+      showToast(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  const grid = $("#sonos-grid");
+  grid?.addEventListener("click", (event) => {
+    const card = event.target.closest("[data-speaker-id]");
+    if (!card) return;
+    const id = card.dataset.speakerId;
+    if (event.target.closest("[data-sonos-test]")) return testSonosSpeaker(id);
+    if (event.target.closest("[data-sonos-edit]")) {
+      const speaker = (state.sonos?.speakers || []).find((item) => item.id === id);
+      return openSonosSpeakerModal(speaker);
+    }
+    if (event.target.closest("[data-sonos-delete]")) return deleteSonosSpeaker(id);
+    const actionButton = event.target.closest("[data-sonos-action]");
+    if (!actionButton) return;
+    const action = actionButton.dataset.sonosAction;
+    const extra = {};
+    if (action === "join") extra.target_id = card.querySelector("[data-sonos-join]")?.value || "";
+    if (action === "play_favorite") extra.favorite_id = card.querySelector("[data-sonos-favorite]")?.value || "";
+    return sonosCommand(id, action, extra);
+  });
+  grid?.addEventListener("input", (event) => {
+    if (!event.target.matches("[data-sonos-volume]")) return;
+    const label = event.target.closest("[data-speaker-id]")?.querySelector(".sonos-volume-value");
+    if (label) label.textContent = `${event.target.value}%`;
+  });
+  grid?.addEventListener("change", (event) => {
+    if (!event.target.matches("[data-sonos-volume]")) return;
+    const card = event.target.closest("[data-speaker-id]");
+    if (card) sonosCommand(card.dataset.speakerId, "volume", { value: Number(event.target.value) });
+  });
+
+  $("#sonos-quick-favorites")?.addEventListener("click", handleSonosFavoriteClick);
+  $("#sonos-favorites")?.addEventListener("click", handleSonosFavoriteClick);
+  $("#sonos-scenes")?.addEventListener("click", (event) => {
+    const apply = event.target.closest("[data-sonos-apply-scene]");
+    if (apply) return applySonosScene(apply.dataset.sonosApplyScene);
+    const remove = event.target.closest("[data-sonos-delete-scene]");
+    if (remove) return deleteSonosScene(remove.dataset.sonosDeleteScene);
+  });
+  $("#sonos-groups")?.addEventListener("input", (event) => {
+    if (!event.target.matches("[data-sonos-group-volume]")) return;
+    const label = event.target.nextElementSibling;
+    if (label) label.textContent = `${event.target.value}%`;
+  });
+  $("#sonos-groups")?.addEventListener("change", (event) => {
+    if (!event.target.matches("[data-sonos-group-volume]")) return;
+    sonosCommand(event.target.dataset.sonosGroupVolume, "group_volume", { value: Number(event.target.value) });
+  });
+}
+
 function openIcloudNoteModal() {
   const note = state.icloudNote;
   const body = `<label for="field-note-content">Indhold</label><textarea id="field-note-content" name="content" maxlength="10000" placeholder="Skriv her…">${escapeHtml(note?.content || "")}</textarea>`;
@@ -1802,6 +2239,10 @@ function showView(view) {
   const available = $$("[data-view-panel]");
   const target = available.find((panel) => panel.dataset.viewPanel === view) ? view : "today";
   state.activeView = target;
+  if (state.sonosTimer) {
+    window.clearInterval(state.sonosTimer);
+    state.sonosTimer = null;
+  }
   localStorage.setItem("fd-view", target);
   $$(".nav-button").forEach((button) => button.classList.toggle("active", button.dataset.view === target));
   document.body.classList.toggle("paa-forside", target === "forside");
@@ -1813,6 +2254,7 @@ function showView(view) {
   if (target === "school") loadSchoolEvents();
   if (target === "aula") loadAula();
   if (target === "cameras") loadCameras(true);
+  if (target === "sonos") loadSonos();
   if (target === "forside") fitForsideHoursIcons($("#forside-hours"));
   // Huskelinjerne laes ved hvert besog i indstillingerne, saa en regel
   // tilfojet i en anden fane eller et kaldt reload ikke viser en gammel
@@ -2350,6 +2792,7 @@ function bindEvents() {
   });
   $$(".nav-button").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
   $$("[data-view-link]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.viewLink)));
+  bindSonosEvents();
   $("#refresh-button").addEventListener("click", () => loadSummary());
   $("#restart-button").addEventListener("click", genindlaesAlt);
   $("#settings-shortcut").addEventListener("click", () => showView("settings"));
@@ -2548,6 +2991,20 @@ function bindEvents() {
     values.reolink_close_delay = Number(values.reolink_close_delay) || 0;
     values.reolink_live_delay = Number(values.reolink_live_delay) || 0;
     try { await api("/api/settings", { method: "PATCH", body: values }); await loadSummary(true); await loadCameras(); showToast("Kamera-indstillinger gemt"); } catch (error) { showToast(error.message, true); }
+  });
+  $("#sonos-settings-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+    values.sonos_enabled = values.sonos_enabled === "on";
+    values.sonos_poll_seconds = Number(values.sonos_poll_seconds) || 5;
+    try {
+      await api("/api/settings", { method: "PATCH", body: values });
+      await loadSummary(true);
+      await loadSonos(true);
+      showToast("Sonos-indstillinger gemt");
+    } catch (error) {
+      showToast(error.message, true);
+    }
   });
   $("#copy-url-button").addEventListener("click", async () => { await navigator.clipboard?.writeText(window.location.origin); showToast("Adresse kopieret"); });
   $("#quick-checklist-form").addEventListener("submit", async (event) => {

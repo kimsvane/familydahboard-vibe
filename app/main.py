@@ -49,7 +49,13 @@ from .schemas import (
     NotesIcloudSaveRequest,
     NoteUpdate,
     SettingsUpdate,
+    SonosCommand,
+    SonosFavoriteAction,
+    SonosSceneCreate,
+    SonosSpeakerCreate,
+    SonosSpeakerUpdate,
 )
+from .sonos import SonosController, SonosError
 from .security import (
     create_session,
     new_csrf_token,
@@ -92,6 +98,7 @@ reminders = RemindersSync(database)
 aula = AulaSync(database)
 icloud_notes = ICloudNotes(database)
 camera_monitor = CameraMonitor(database)
+sonos = SonosController(database)
 
 SECRET_SETTING_KEYS = {
     "reminders_app_password",
@@ -213,6 +220,7 @@ async def lifespan(_: FastAPI):
     start(reminders.run_periodically(stop_event))
     start(aula.run_periodically(stop_event))
     start(camera_monitor.run(stop_event))
+    start(sonos.run(stop_event))
     yield
     stop_event.set()
     for task in tasks:
@@ -1105,6 +1113,109 @@ async def aula_read(kind: str, item_id: str, payload: dict[str, Any]) -> dict[st
         return aula.set_read(kind, item_id, bool(payload.get("read", True)))
     except AulaError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+def _sonos_error(exc: SonosError) -> HTTPException:
+    return HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/sonos", dependencies=[Depends(require_auth)])
+async def sonos_overview() -> dict[str, Any]:
+    """Alt Sonos-siden skal bruge i ét kald, som på Aula-siden."""
+    return sonos.overview()
+
+
+@app.post("/api/sonos/refresh", dependencies=[Depends(require_auth)])
+async def sonos_refresh() -> dict[str, Any]:
+    return await sonos.poll()
+
+
+@app.post("/api/sonos/discover", dependencies=[Depends(require_auth)])
+async def sonos_discover() -> dict[str, Any]:
+    try:
+        return await sonos.discover()
+    except SonosError as exc:
+        raise _sonos_error(exc) from exc
+
+
+@app.post("/api/sonos/speakers", status_code=201, dependencies=[Depends(require_auth)])
+async def sonos_add_speaker(payload: SonosSpeakerCreate) -> dict[str, Any]:
+    try:
+        return {"speaker": sonos.add_speaker(payload.name, payload.host)}
+    except (SonosError, ValueError) as exc:
+        raise _sonos_error(SonosError(str(exc))) from exc
+
+
+@app.patch("/api/sonos/speakers/{speaker_id}", dependencies=[Depends(require_auth)])
+async def sonos_update_speaker(speaker_id: str, payload: SonosSpeakerUpdate) -> dict[str, Any]:
+    try:
+        return {"speaker": sonos.update_speaker(speaker_id, payload.name, payload.host)}
+    except (SonosError, ValueError) as exc:
+        raise _sonos_error(SonosError(str(exc))) from exc
+
+
+@app.delete("/api/sonos/speakers/{speaker_id}", dependencies=[Depends(require_auth)])
+async def sonos_delete_speaker(speaker_id: str) -> dict[str, bool]:
+    try:
+        return {"deleted": sonos.delete_speaker(speaker_id)}
+    except SonosError as exc:
+        raise _sonos_error(exc) from exc
+
+
+@app.post("/api/sonos/speakers/{speaker_id}/test", dependencies=[Depends(require_auth)])
+async def sonos_test_speaker(speaker_id: str) -> dict[str, Any]:
+    try:
+        return await sonos.test(speaker_id)
+    except SonosError as exc:
+        raise _sonos_error(exc) from exc
+
+
+@app.post("/api/sonos/command", dependencies=[Depends(require_auth)])
+async def sonos_command(payload: SonosCommand) -> dict[str, Any]:
+    try:
+        return await sonos.command(payload_values(payload))
+    except SonosError as exc:
+        raise _sonos_error(exc) from exc
+
+
+@app.post("/api/sonos/favorites", dependencies=[Depends(require_auth)])
+async def sonos_add_favorite(payload: SonosFavoriteAction) -> dict[str, Any]:
+    try:
+        return {"quick_favorites": sonos.add_quick_favorite(payload.favorite_id)}
+    except SonosError as exc:
+        raise _sonos_error(exc) from exc
+
+
+@app.delete("/api/sonos/favorites/{favorite_id}", dependencies=[Depends(require_auth)])
+async def sonos_remove_favorite(favorite_id: str) -> dict[str, Any]:
+    return {"quick_favorites": sonos.remove_quick_favorite(favorite_id)}
+
+
+@app.post("/api/sonos/scenes", status_code=201, dependencies=[Depends(require_auth)])
+async def sonos_save_scene(payload: SonosSceneCreate) -> dict[str, Any]:
+    scene = sonos.save_scene(
+        payload.name,
+        [item.model_dump() for item in payload.targets],
+        [item.model_dump() for item in payload.groups],
+        payload.favorite_id,
+    )
+    return {"scene": scene}
+
+
+@app.post("/api/sonos/scenes/{scene_id}/apply", dependencies=[Depends(require_auth)])
+async def sonos_apply_scene(scene_id: str) -> dict[str, Any]:
+    try:
+        return await sonos.apply_scene(scene_id)
+    except SonosError as exc:
+        raise _sonos_error(exc) from exc
+
+
+@app.delete("/api/sonos/scenes/{scene_id}", dependencies=[Depends(require_auth)])
+async def sonos_delete_scene(scene_id: str) -> dict[str, bool]:
+    try:
+        return {"deleted": sonos.delete_scene(scene_id)}
+    except SonosError as exc:
+        raise _sonos_error(exc) from exc
 
 
 if settings.static_dir.exists():
