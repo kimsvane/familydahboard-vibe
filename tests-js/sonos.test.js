@@ -161,6 +161,7 @@ tjek("højtalerkort viser nummer, lydstyrke og kontroller", () => {
   const html = felter["#sonos-grid"].innerHTML;
   assert.ok(html.includes("Stue"));
   assert.ok(html.includes("Radio 4"));
+  assert.ok(html.includes('class="panel sonos-card'));
   assert.ok(html.includes("data-sonos-action=\"play\""));
   assert.ok(html.includes("data-sonos-volume"));
   assert.ok(html.includes("value=\"42\""));
@@ -171,7 +172,7 @@ tjek("højtalerkort viser nummer, lydstyrke og kontroller", () => {
 tjek("offline højtaler viser fejlteksten i stedet for en afspilningstilstand", () => {
   const html = felter["#sonos-grid"].innerHTML;
   assert.ok(html.includes("Kunne ikke kontakte højtaleren"));
-  assert.ok(html.includes('class="sonos-card is-offline"'));
+  assert.ok(html.includes('class="panel sonos-card is-offline"'));
 });
 
 tjek("fremmed HTML i favoritnavne escapes", () => {

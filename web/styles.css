@@ -175,7 +175,7 @@ input:hover, textarea:hover, select:hover { border-color: var(--field-line-hover
 .nav-button { flex: 0 0 auto; min-height: 44px; padding: 0 15px; border-radius: 10px; color: var(--muted); background: transparent; font-size: 0.84rem; font-weight: 800; }
 .nav-button.active { color: var(--nav-active-text); background: var(--accent-soft); box-shadow: inset 0 0 0 1px rgba(124, 156, 255, 0.18); }
 .content { width: 100%; margin: 0; padding: clamp(16px, 2.2vw, 38px) clamp(14px, 2.2vw, 42px) 26px; }
-.view { display: none; animation: appear 220ms ease both; }
+.view { display: none; animation: appear 160ms ease-out both; }
 .view.active { display: block; }
 
 /* Oversigten skal fylde skærmen uden at siden scroller. Panelerne får
@@ -185,7 +185,8 @@ input:hover, textarea:hover, select:hover { border-color: var(--field-line-hover
   display: flex;
   flex-direction: column;
   gap: 14px;
-  min-height: calc(100dvh - var(--chrome-height, 186px));
+  height: var(--view-height, calc(100dvh - var(--chrome-height, 186px)));
+  min-height: 0;
 }
 .view[data-view-panel="today"] .hero-grid { flex: 0 0 auto; margin-bottom: 0; }
 .view[data-view-panel="today"] .dashboard-grid {
@@ -218,7 +219,9 @@ input:hover, textarea:hover, select:hover { border-color: var(--field-line-hover
   scrollbar-width: thin;
   align-content: start;
 }
-@keyframes appear { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+/* Kun opacity: et translate fik hele kasserne til at glide et par
+   pixel ved hvert skift af fane, så det ser ud som om de flytter sig. */
+@keyframes appear { from { opacity: 0; } to { opacity: 1; } }
 .panel { border: 1px solid var(--line); border-radius: var(--radius-lg); background: linear-gradient(145deg, var(--panel-grad-a), var(--panel-grad-b)); box-shadow: 0 16px 42px rgba(0, 0, 0, 0.13); }
 .panel-heading, .section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
 .panel-heading { margin-bottom: 20px; }
@@ -481,16 +484,20 @@ input:hover, textarea:hover, select:hover { border-color: var(--field-line-hover
 .app-footer .text-button { color: var(--muted); }
 
 /* Sonos: lokale højtalere, favoritter, grupper og scener. */
-.sonos-status { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 14px 0 18px; }
+/* Faste minimumshøjder gør at data der loader ind ikke skubber de næste
+   kasser ned ad siden, mens man kigger på dem. */
+.sonos-status { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; min-height: 40px; margin: 14px 0 18px; }
 .sonos-block { margin-top: 18px; }
 .sonos-subhead { margin: 22px 0 12px; font-size: 1rem; }
-.sonos-scenes, .sonos-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.sonos-scenes, .sonos-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; min-height: 40px; }
 .sonos-scene { display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--field-bg); }
 .sonos-scene-play, .sonos-chip { min-height: 40px; padding: 0 15px; border: 0; border-radius: 999px; background: transparent; color: var(--text); font-size: 0.82rem; font-weight: 800; cursor: pointer; }
 .sonos-chip { border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent); }
 .sonos-scene .icon-button { width: 32px; min-height: 32px; border: 0; background: transparent; }
-.sonos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
-.sonos-card { min-width: 0; padding: 0; overflow: hidden; }
+/* auto-fill (ikke auto-fit): med ét eller få kort skal de beholde deres
+   kolonnebredde i stedet for at strække sig over hele siden. */
+.sonos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px; align-items: stretch; }
+.sonos-card { display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; }
 .sonos-card.is-offline { opacity: 0.62; }
 .sonos-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 56px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--field-bg); }
 .sonos-name { min-width: 0; }
@@ -514,13 +521,14 @@ input:hover, textarea:hover, select:hover { border-color: var(--field-line-hover
 .sonos-volume input[type="range"], .sonos-group-volume input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent-strong); }
 .sonos-volume-value, .sonos-group-volume span { min-width: 40px; color: var(--muted); font-size: 0.74rem; font-weight: 800; text-align: right; }
 .sonos-group-row, .sonos-extra { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.sonos-extra { margin-top: auto; }
 .sonos-group-label { flex: 1 1 100%; color: var(--muted); font-size: 0.74rem; }
 .sonos-group-label b { color: var(--text); }
 .sonos-group-row select, .sonos-extra select, .sonos-target select { min-height: 38px; max-width: 190px; }
 .sonos-group-row .button, .sonos-extra .button { min-height: 38px; padding: 0 11px; font-size: 0.74rem; }
 .sonos-target { display: flex; align-items: center; gap: 9px; }
 .sonos-target label { color: var(--muted); font-size: 0.75rem; font-weight: 800; }
-.sonos-favorites { display: grid; gap: 7px; margin-top: 14px; }
+.sonos-favorites { display: grid; gap: 7px; min-height: 56px; margin-top: 14px; }
 .sonos-favorite { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 11px; background: var(--field-bg); }
 .sonos-favorite.is-quick { border-color: var(--accent-line); }
 .sonos-favorite-play { display: grid; place-items: center; width: 36px; min-height: 36px; border: 0; border-radius: 9px; background: var(--accent-soft); color: var(--accent); cursor: pointer; }
@@ -530,7 +538,7 @@ input:hover, textarea:hover, select:hover { border-color: var(--field-line-hover
 .sonos-favorite-copy span { margin-top: 2px; color: var(--faint); font-size: 0.66rem; }
 .sonos-star { width: 36px; min-height: 36px; border: 0; background: transparent; color: var(--faint); font-size: 1.1rem; cursor: pointer; }
 .sonos-star.active { color: var(--yellow); }
-.sonos-groups { display: grid; gap: 8px; margin-top: 14px; }
+.sonos-groups { display: grid; gap: 8px; min-height: 58px; margin-top: 14px; }
 .sonos-group { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--field-bg); }
 .sonos-group.is-offline { opacity: 0.6; }
 .sonos-group-copy { flex: 1; min-width: 0; }
@@ -680,7 +688,7 @@ input:hover, textarea:hover, select:hover { border-color: var(--field-line-hover
    kortene blive relativt til en højde, der kun følger indholdet. */
 .view[data-view-panel="today"][data-layout-mode="manual"].active {
   display: block;
-  height: calc(100dvh - var(--chrome-height, 186px));
+  height: var(--view-height, calc(100dvh - var(--chrome-height, 186px)));
   min-height: 520px;
 }
 .view[data-view-panel="today"][data-layout-mode="manual"] { position: relative; gap: 0; }
@@ -717,7 +725,8 @@ input:hover, textarea:hover, select:hover { border-color: var(--field-line-hover
   display: flex;
   flex-direction: column;
   gap: clamp(10px, 1.1vw, 20px);
-  min-height: calc(100dvh - var(--chrome-height, 186px));
+  height: var(--view-height, calc(100dvh - var(--chrome-height, 186px)));
+  min-height: 0;
 
   /* Skriftstørrelserne er sat ud fra hvor stort skærmen egentlig er.
      Panelet er 2736x1824 fysisk over ca. 260 mm, altså 10,5 px pr. mm.

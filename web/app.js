@@ -228,8 +228,21 @@ function measureChrome() {
   const topbar = document.querySelector(".topbar");
   const nav = document.querySelector(".main-nav");
   if (!topbar || !nav) return;
-  const height = Math.round(topbar.getBoundingClientRect().height + nav.getBoundingClientRect().height);
-  document.documentElement.style.setProperty("--chrome-height", `${height}px`);
+  const chrome = Math.round(topbar.getBoundingClientRect().height + nav.getBoundingClientRect().height);
+  // Forsiden og "I dag" må fylde præcis den plads der er tilbage. Træk
+  // både footer og content-padding fra, ellers bliver siden højere end
+  // vinduet, scrollbaren dukker op, og alle kasser rykker sideværts.
+  const content = document.querySelector(".content");
+  const footer = document.querySelector(".app-footer");
+  let available = window.innerHeight - chrome;
+  if (content && typeof getComputedStyle === "function") {
+    const style = getComputedStyle(content);
+    available -= (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+  }
+  if (footer) available -= footer.getBoundingClientRect().height;
+  const root = document.documentElement.style;
+  root.setProperty("--chrome-height", `${chrome}px`);
+  root.setProperty("--view-height", `${Math.max(320, Math.round(available))}px`);
 }
 
 function updateClock() {
@@ -1798,7 +1811,7 @@ function renderSonosSpeakers() {
       .map((fav) => `<option value="${escapeHtml(fav.id)}">${escapeHtml(fav.title)}</option>`)
       .join("");
     const volume = Number(speaker.volume) || 0;
-    return `<article class="sonos-card ${speaker.online ? "" : "is-offline"}" data-speaker-id="${escapeHtml(speaker.id)}">
+    return `<article class="panel sonos-card ${speaker.online ? "" : "is-offline"}" data-speaker-id="${escapeHtml(speaker.id)}">
       <header class="sonos-header">
         <div class="sonos-name"><strong>${escapeHtml(speaker.name)}</strong><span>${escapeHtml(speaker.host)} · ${escapeHtml(speaker.online ? sonosStateLabel(speaker.state) : (speaker.error || "Offline"))}</span></div>
         <div class="sonos-actions">
@@ -2264,7 +2277,9 @@ function showView(view) {
     if (state.layout) renderLayoutEditor();
     loadSummary(true);
   }
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  // En blød scroll får kasserne til at glide ved hvert fan skift. På en
+  // vægskærm skal skiftet ske med det samme.
+  window.scrollTo(0, 0);
 }
 
 /* En fuld genindlæsning. Det er ikke det samme som opdater-knappen:
