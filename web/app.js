@@ -49,6 +49,7 @@ const state = {
   aulaMessages: {},
   aulaOpenThread: "",
   aulaSchoolFallback: [],
+  chores: null,
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -60,6 +61,31 @@ const toastRoot = $("#toast-root");
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[character]));
+}
+
+/// Ét lille, ensartet SVG-ikonsæt. Funktionelle ikoner må ikke være emoji,
+/// fordi de skifter udseende mellem styresystemer og ikke arver farve.
+const ICONS = {
+  pencil: '<path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="m13.5 6.5 3 3"/>',
+  trash: '<path d="M4 7h16M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4l.8-12"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2.4 6.1"/><path d="M20 4.5v6.5h-6.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5Z" fill="currentColor" stroke="none"/>',
+  pause: '<path d="M9 5.5v13M15 5.5v13" stroke-width="3"/>',
+  stop: '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/>',
+  previous: '<path d="M18 6v12L9 12Z" fill="currentColor" stroke="none"/><path d="M6 6v12"/>',
+  next: '<path d="M6 6v12l9-6Z" fill="currentColor" stroke="none"/><path d="M18 6v12"/>',
+  volumeOn: '<path d="M4 9.5h3.5L12 6v12L7.5 14.5H4Z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  volumeOff: '<path d="M4 9.5h3.5L12 6v12L7.5 14.5H4Z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+  star: '<path d="m12 3.8 2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8Z"/>',
+  users: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 5.4a3 3 0 0 1 0 5.2M17.5 14.2a5.3 5.3 0 0 1 3 4.8"/>',
+};
+
+function icon(name, size = 16) {
+  const paths = ICONS[name];
+  if (!paths) return "";
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 }
 
 function initials(name) {
@@ -241,6 +267,9 @@ function measureChrome() {
   }
   if (footer) available -= footer.getBoundingClientRect().height;
   const root = document.documentElement.style;
+  // Navigationen klæber under topbaren, og topbaren skifter højde på mobil
+  // og på forsiden. Derfor måles den i stedet for at stå fast i CSS'en.
+  root.setProperty("--topbar-height", `${Math.round(topbar.getBoundingClientRect().height)}px`);
   root.setProperty("--chrome-height", `${chrome}px`);
   root.setProperty("--view-height", `${Math.max(320, Math.round(available))}px`);
 }
@@ -760,7 +789,195 @@ function renderMembers(members) {
 
 function renderChecklist(items) {
   const target = $("#today-checklist");
-  target.innerHTML = items.length ? items.slice(0, 12).map((item) => `<div class="check-row ${item.done ? "done" : ""}"><input type="checkbox" data-check-id="${item.id}" ${item.done ? "checked" : ""} aria-label="${escapeHtml(item.text)}"><label>${escapeHtml(item.text)}</label>${item.source === "icloud" ? `<span class="check-badge">iCloud</span>` : ""}<span class="check-actions"><button class="icon-button" data-edit-check="${item.id}" type="button" aria-label="Rediger opgave" title="Rediger">✎</button><button class="icon-button" data-delete-check="${item.id}" type="button" aria-label="Slet opgave" title="Slet">×</button></span></div>`).join("") : `<div class="empty-state">Ingen opgaver lige nu.</div>`;
+  target.innerHTML = items.length ? items.slice(0, 12).map((item) => `<div class="check-row ${item.done ? "done" : ""}"><input type="checkbox" data-check-id="${item.id}" ${item.done ? "checked" : ""} aria-label="${escapeHtml(item.text)}"><label>${escapeHtml(item.text)}</label>${item.source === "icloud" ? `<span class="check-badge">iCloud</span>` : ""}<span class="check-actions"><button class="icon-button" data-edit-check="${item.id}" type="button" aria-label="Rediger opgave" title="Rediger">${icon("pencil")}</button><button class="icon-button" data-delete-check="${item.id}" type="button" aria-label="Slet opgave" title="Slet">${icon("trash")}</button></span></div>`).join("") : `<div class="empty-state">Ingen opgaver lige nu.</div>`;
+}
+
+/* ================= Daglige gøremål ================= */
+
+function findChore(id) {
+  for (const column of state.chores?.columns || []) {
+    for (const period of column.periods || []) {
+      for (const chore of period.chores || []) {
+        if (String(chore.id) === String(id)) return { chore, column };
+      }
+    }
+  }
+  return null;
+}
+
+function choreDateLabel(value) {
+  const parsed = parseDateKey(value);
+  const label = formatDate(parsed, { weekday: "long", day: "numeric", month: "long" });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+function renderChores() {
+  const grid = $("#chores-grid");
+  if (!grid) return;
+  const payload = state.chores;
+  if (!payload) {
+    grid.innerHTML = `<div class="empty-state chores-empty">Indlæser dagens gøremål…</div>`;
+    return;
+  }
+  const columns = payload.columns || [];
+  const total = columns.reduce((sum, column) => sum + column.total, 0);
+  const done = columns.reduce((sum, column) => sum + column.done, 0);
+  const percent = total ? Math.round((done / total) * 100) : 0;
+
+  $("#chores-intro").textContent = `${choreDateLabel(payload.date)}${payload.weekend ? " · weekend" : ""} · nulstilles hver dag`;
+  $("#chores-progress-label").textContent = `${done} af ${total} klaret`;
+  $("#chores-progress-bar").style.width = `${percent}%`;
+  const track = $(".chores-progress-track");
+  if (track) track.setAttribute("aria-valuenow", String(percent));
+
+  if (!total) {
+    grid.innerHTML = `<div class="panel chores-empty">
+      <h2>Ingen gøremål endnu</h2>
+      <p>Opret de faste rutiner med ét tryk, eller tilføj dem selv. Hver person får sin egen kolonne.</p>
+      <div class="chores-empty-actions">
+        <button class="button secondary" data-chore-template type="button">Opret standardrutiner</button>
+        <button class="text-button" data-add-chore type="button">${icon("plus", 14)} Tilføj selv</button>
+      </div>
+    </div>`;
+    return;
+  }
+
+  grid.innerHTML = columns.map((column) => {
+    const columnPercent = column.total ? Math.round((column.done / column.total) * 100) : 0;
+    const avatar = column.avatar_url
+      ? `<img class="avatar-image" src="${escapeHtml(column.avatar_url)}" alt="">`
+      : escapeHtml(initials(column.name));
+    const memberId = column.member?.id ?? "";
+    const periods = (column.periods || []).map((period) => `
+      <section class="chore-period">
+        <h3>${escapeHtml(period.label)}<span>${period.chores.filter((chore) => chore.done).length}/${period.chores.length}</span></h3>
+        ${period.chores.map((chore) => {
+          const fieldId = `chore-${chore.id}`;
+          return `<div class="chore-row${chore.done ? " done" : ""}">
+            <input class="chore-check" id="${fieldId}" type="checkbox" data-chore-check="${chore.id}" ${chore.done ? "checked" : ""}>
+            <label class="chore-title" for="${fieldId}">${escapeHtml(chore.title)}</label>
+            <button class="icon-button chore-edit" data-edit-chore="${chore.id}" type="button" aria-label="Rediger ${escapeHtml(chore.title)}" title="Rediger">${icon("pencil", 14)}</button>
+          </div>`;
+        }).join("")}
+      </section>`).join("");
+    const summary = column.total ? `${column.done} af ${column.total} klaret` : "Ingen gøremål endnu";
+    const counter = column.total
+      ? `<span class="chore-count${columnPercent === 100 ? " is-complete" : ""}">${columnPercent}%</span>`
+      : "";
+    const meter = column.total
+      ? `<div class="chore-meter" aria-hidden="true"><span style="width:${columnPercent}%"></span></div>`
+      : "";
+    return `<article class="panel chore-column" data-chore-column="${escapeHtml(memberId)}">
+      <header class="chore-column-head">
+        <div class="member-item">
+          <div class="avatar" style="background:${escapeHtml(column.color)}">${avatar}</div>
+          <div class="member-copy"><strong>${escapeHtml(column.name)}</strong><span>${summary}</span></div>
+        </div>
+        ${counter}
+      </header>
+      ${meter}
+      ${periods || `<p class="chore-column-empty">Ingen gøremål til ${escapeHtml(column.name)}.</p>`}
+      <button class="text-button chore-add" data-add-chore-member="${escapeHtml(memberId)}" type="button">${icon("plus", 14)} Tilføj gøremål</button>
+    </article>`;
+  }).join("");
+}
+
+async function loadChores(silent = false) {
+  try {
+    state.chores = await api("/api/chores");
+    renderChores();
+  } catch (error) {
+    const grid = $("#chores-grid");
+    if (grid) {
+      grid.innerHTML = `<div class="empty-state chores-empty"><strong>Kunne ikke hente gøremålene.</strong><span>${escapeHtml(error.message)}</span><button class="button secondary" data-reload-chores type="button">Prøv igen</button></div>`;
+    }
+    if (!silent) showToast(error.message, true);
+  }
+}
+
+function openChoreModal(chore = null, presetMember = "") {
+  const members = state.summary?.members || [];
+  const memberId = chore?.member_id ?? (presetMember === "" ? "" : presetMember);
+  const options = [`<option value="" ${memberId === "" || memberId == null ? "selected" : ""}>Fælles</option>`]
+    .concat(members.map((member) => `<option value="${member.id}" ${String(memberId) === String(member.id) ? "selected" : ""}>${escapeHtml(member.name)}</option>`))
+    .join("");
+  const periods = [
+    ["morning", "Morgen"],
+    ["afternoon", "Eftermiddag"],
+    ["evening", "Aften"],
+    ["weekend", "Weekend"],
+  ].map(([value, label]) => `<option value="${value}" ${(chore?.period || "morning") === value ? "selected" : ""}>${label}</option>`).join("");
+  const body = `${field("Gøremål", "title", chore?.title || "", "text", "required maxlength=200")}
+    <div class="form-row">
+      <div><label for="field-chore-member">Hvem</label><select id="field-chore-member" name="member_id">${options}</select></div>
+      <div><label for="field-chore-period">Hvornår</label><select id="field-chore-period" name="period">${periods}</select></div>
+    </div>
+    <p class="muted small-copy">Weekend-gøremål vises kun lørdag og søndag. Alle andre vises hver dag.</p>`;
+  openModal(chore ? "Rediger gøremål" : "Nyt gøremål", body, async (values) => {
+    const payload = {
+      title: values.title.trim(),
+      member_id: values.member_id ? Number(values.member_id) : null,
+      period: values.period,
+    };
+    await api(chore ? `/api/chores/${chore.id}` : "/api/chores", { method: chore ? "PATCH" : "POST", body: payload });
+    await loadChores(true);
+    showToast(chore ? "Gøremålet er opdateret" : "Gøremålet er tilføjet");
+  }, chore ? "Gem ændringer" : "Tilføj gøremål");
+
+  if (!chore) return;
+  const actions = $(".modal-actions", modalRoot);
+  if (!actions) return;
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "button danger";
+  remove.textContent = "Slet";
+  remove.addEventListener("click", async () => {
+    if (!window.confirm(`Slet “${chore.title}”?`)) return;
+    try {
+      await api(`/api/chores/${chore.id}`, { method: "DELETE" });
+      closeModal();
+      await loadChores(true);
+      showToast("Gøremålet er slettet");
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  });
+  actions.prepend(remove);
+}
+
+async function createChoreTemplate() {
+  try {
+    const result = await api("/api/chores/template", { method: "POST" });
+    await loadChores(true);
+    showToast(result.created ? "Standardrutinerne er oprettet" : "Der er allerede gøremål");
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function resetChores() {
+  if (!window.confirm("Fjern alle tjekmarker for i dag?")) return;
+  try {
+    const result = await api("/api/chores/reset", { method: "POST" });
+    await loadChores(true);
+    showToast(result.reset ? "Dagen er nulstillet" : "Der var ingen tjekmarker");
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function toggleChoreCheck(id, done) {
+  const found = findChore(id);
+  if (!found) return;
+  found.chore.done = done;
+  found.column.done = Math.max(0, found.column.done + (done ? 1 : -1));
+  renderChores();
+  try {
+    await api(`/api/chores/${id}/check`, { method: "PUT", body: { done } });
+  } catch (error) {
+    showToast(error.message, true);
+    await loadChores(true);
+  }
 }
 
 function renderIcloudNote() {
@@ -793,7 +1010,7 @@ function renderBirthdayGrid(birthdays) {
     target.innerHTML = `<div class="empty-state">Ingen fødselsdage endnu. Tryk på “Tilføj fødselsdag” for at komme i gang.</div>`;
     return;
   }
-  target.innerHTML = birthdays.map((birthday) => `<article class="panel birthday-card ${birthday.is_today ? "is-today" : ""}" style="color:${escapeHtml(birthday.color || "#f5c76b")}"><div class="card-actions"><button class="icon-button" data-edit-birthday="${birthday.id}" type="button" aria-label="Rediger">✎</button><button class="icon-button" data-delete-birthday="${birthday.id}" type="button" aria-label="Slet">×</button></div><p class="eyebrow" style="color:inherit">${birthday.is_today ? "I dag" : birthday.days_until === 1 ? "I morgen" : `Om ${birthday.days_until} dage`}</p><div class="big-days">${birthday.days_until === 0 ? "I dag" : birthday.days_until}</div><p class="birthday-name">${escapeHtml(birthday.name)}</p><p class="birthday-meta">${escapeHtml(formatDate(birthday.next_occurrence, { day: "numeric", month: "long", year: "numeric" }))} · ${birthday.age} år</p>${birthday.notes ? `<p class="birthday-meta">${escapeHtml(birthday.notes)}</p>` : ""}</article>`).join("");
+  target.innerHTML = birthdays.map((birthday) => `<article class="panel birthday-card ${birthday.is_today ? "is-today" : ""}" style="color:${escapeHtml(birthday.color || "#f5c76b")}"><div class="card-actions"><button class="icon-button" data-edit-birthday="${birthday.id}" type="button" aria-label="Rediger">${icon("pencil")}</button><button class="icon-button" data-delete-birthday="${birthday.id}" type="button" aria-label="Slet">${icon("trash")}</button></div><p class="eyebrow" style="color:inherit">${birthday.is_today ? "I dag" : birthday.days_until === 1 ? "I morgen" : `Om ${birthday.days_until} dage`}</p><div class="big-days">${birthday.days_until === 0 ? "I dag" : birthday.days_until}</div><p class="birthday-name">${escapeHtml(birthday.name)}</p><p class="birthday-meta">${escapeHtml(formatDate(birthday.next_occurrence, { day: "numeric", month: "long", year: "numeric" }))} · ${birthday.age} år</p>${birthday.notes ? `<p class="birthday-meta">${escapeHtml(birthday.notes)}</p>` : ""}</article>`).join("");
 }
 
 function sourceStatus(source) {
@@ -803,7 +1020,7 @@ function sourceStatus(source) {
 }
 
 function sourceActions(source) {
-  return `<div class="source-actions"><span class="source-status ${source.last_error ? "error" : ""}">${escapeHtml(sourceStatus(source))}</span><button class="icon-button" data-sync-source="${source.id}" type="button" aria-label="Synk">↻</button><button class="icon-button" data-edit-source="${source.id}" type="button" aria-label="Rediger">✎</button><button class="icon-button" data-delete-source="${source.id}" type="button" aria-label="Slet">×</button></div>`;
+  return `<div class="source-actions"><span class="source-status ${source.last_error ? "error" : ""}">${escapeHtml(sourceStatus(source))}</span><button class="icon-button" data-sync-source="${source.id}" type="button" aria-label="Synk">${icon("refresh")}</button><button class="icon-button" data-edit-source="${source.id}" type="button" aria-label="Rediger">${icon("pencil")}</button><button class="icon-button" data-delete-source="${source.id}" type="button" aria-label="Slet">${icon("trash")}</button></div>`;
 }
 
 /* ================= Husk paa aftaler ================= */
@@ -841,7 +1058,7 @@ function renderEventReminders(reminders, sources) {
       </div>
       <div class="frame-actions">
         <button class="icon-button" data-toggle-reminder="${rule.id}" type="button" aria-label="${rule.enabled ? "Slå fra" : "Slå til"}">${rule.enabled ? "◉" : "○"}</button>
-        <button class="icon-button" data-delete-reminder="${rule.id}" type="button" aria-label="Slet">×</button>
+        <button class="icon-button" data-delete-reminder="${rule.id}" type="button" aria-label="Slet">${icon("trash")}</button>
       </div>
     </div>`).join("");
 }
@@ -921,7 +1138,7 @@ function renderFrames(frames) {
     target.innerHTML = `<div class="empty-state frame-empty">Ingen widgets endnu. Tilføj en iframe, for eksempel Home Assistant eller en nyhedsside.</div>`;
     return;
   }
-  target.innerHTML = frames.map((frame) => `<article class="panel frame-item" style="min-height:${frame.height + 54}px"><div class="frame-header"><div><strong>${escapeHtml(frame.name)}</strong><span> · iframe</span></div><div class="frame-actions"><button class="icon-button" data-edit-frame="${frame.id}" type="button" aria-label="Rediger">✎</button><button class="icon-button" data-delete-frame="${frame.id}" type="button" aria-label="Slet">×</button></div></div><iframe src="${escapeHtml(frame.url)}" title="${escapeHtml(frame.name)}" height="${frame.height}" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"></iframe></article>`).join("");
+  target.innerHTML = frames.map((frame) => `<article class="panel frame-item" style="min-height:${frame.height + 54}px"><div class="frame-header"><div><strong>${escapeHtml(frame.name)}</strong><span> · iframe</span></div><div class="frame-actions"><button class="icon-button" data-edit-frame="${frame.id}" type="button" aria-label="Rediger">${icon("pencil")}</button><button class="icon-button" data-delete-frame="${frame.id}" type="button" aria-label="Slet">${icon("trash")}</button></div></div><iframe src="${escapeHtml(frame.url)}" title="${escapeHtml(frame.name)}" height="${frame.height}" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"></iframe></article>`).join("");
 }
 
 /* ================= Layout-editor for I dag-siden ================= */
@@ -1277,7 +1494,7 @@ function renderSettings(summary) {
     }
   }
   const target = $("#member-settings-list");
-  target.innerHTML = summary.members?.length ? summary.members.map((member) => `<div class="settings-list-item"><div class="member-item"><div class="avatar" style="background:${escapeHtml(member.color || "#5c7cfa")}">${escapeHtml(initials(member.name))}</div><div class="member-copy"><strong>${escapeHtml(member.name)}</strong><span>Familiemedlem</span></div></div><div class="frame-actions"><button class="icon-button" data-edit-member="${member.id}" type="button" aria-label="Rediger">✎</button><button class="icon-button" data-delete-member="${member.id}" type="button" aria-label="Slet">×</button></div></div>`).join("") : `<div class="empty-state">Ingen medlemmer endnu.</div>`;
+  target.innerHTML = summary.members?.length ? summary.members.map((member) => `<div class="settings-list-item"><div class="member-item"><div class="avatar" style="background:${escapeHtml(member.color || "#5c7cfa")}">${escapeHtml(initials(member.name))}</div><div class="member-copy"><strong>${escapeHtml(member.name)}</strong><span>Familiemedlem</span></div></div><div class="frame-actions"><button class="icon-button" data-edit-member="${member.id}" type="button" aria-label="Rediger">${icon("pencil")}</button><button class="icon-button" data-delete-member="${member.id}" type="button" aria-label="Slet">${icon("trash")}</button></div></div>`).join("") : `<div class="empty-state">Ingen medlemmer endnu.</div>`;
   const sources = summary.sources || [];
   const calendarCount = sources.filter((source) => (source.kind || "calendar") === "calendar").length;
   const schoolCount = sources.filter((source) => source.kind === "school").length;
@@ -1458,7 +1675,7 @@ function renderCameras() {
     $("#camera-activity-log").hidden = true;
     return;
   }
-  target.innerHTML = state.cameras.map((camera) => `<article class="panel camera-item"><div class="camera-header"><div class="camera-name"><strong>${escapeHtml(camera.name)}</strong><span>${escapeHtml(camera.host)}</span></div><div class="camera-actions">${camera.live_stream_url ? `<button class="icon-button camera-live-btn" data-live-camera="${camera.id}" type="button" aria-label="Vis live-stream" title="Live-stream">▶</button>` : ""}<button class="icon-button" data-test-camera="${camera.id}" type="button" aria-label="Test forbindelse" title="Test">↻</button><button class="icon-button" data-edit-camera="${camera.id}" type="button" aria-label="Rediger kamera" title="Rediger">✎</button><button class="icon-button" data-delete-camera="${camera.id}" type="button" aria-label="Slet kamera" title="Slet">×</button></div></div><div class="camera-snapshot" data-camera-snapshot-box>${camera.live_stream_url ? `<span class="camera-live">LIVE</span>` : ""}<img data-cam-img data-cam-id="${camera.id}" src="/api/cameras/${camera.id}/snapshot?t=${Date.now()}" alt="Snapshot fra ${escapeHtml(camera.name)}" loading="lazy"></div></article>`).join("");
+  target.innerHTML = state.cameras.map((camera) => `<article class="panel camera-item"><div class="camera-header"><div class="camera-name"><strong>${escapeHtml(camera.name)}</strong><span>${escapeHtml(camera.host)}</span></div><div class="camera-actions">${camera.live_stream_url ? `<button class="icon-button camera-live-btn" data-live-camera="${camera.id}" type="button" aria-label="Vis live-stream" title="Live-stream">${icon("play")}</button>` : ""}<button class="icon-button" data-test-camera="${camera.id}" type="button" aria-label="Test forbindelse" title="Test">${icon("refresh")}</button><button class="icon-button" data-edit-camera="${camera.id}" type="button" aria-label="Rediger kamera" title="Rediger">${icon("pencil")}</button><button class="icon-button" data-delete-camera="${camera.id}" type="button" aria-label="Slet kamera" title="Slet">${icon("trash")}</button></div></div><div class="camera-snapshot" data-camera-snapshot-box>${camera.live_stream_url ? `<span class="camera-live">LIVE</span>` : ""}<img data-cam-img data-cam-id="${camera.id}" src="/api/cameras/${camera.id}/snapshot?t=${Date.now()}" alt="Snapshot fra ${escapeHtml(camera.name)}" loading="lazy"></div></article>`).join("");
   $$("img[data-cam-img]", target).forEach((image) => {
     image.addEventListener("error", () => {
       const box = image.closest("[data-camera-snapshot-box]");
@@ -1481,7 +1698,8 @@ function updateLiveButtons() {
   $$("button[data-live-camera]").forEach((button) => {
     const id = String(button.dataset.liveCamera);
     button.classList.toggle("active", state.cameraLive.has(id));
-    button.textContent = state.cameraLive.has(id) ? "■" : "▶";
+    button.innerHTML = state.cameraLive.has(id) ? icon("stop", 14) : icon("play", 14);
+    button.setAttribute("aria-label", state.cameraLive.has(id) ? "Stop live-stream" : "Vis live-stream");
     button.title = state.cameraLive.has(id) ? "Stop live-stream" : "Vis live-stream";
   });
 }
@@ -1724,7 +1942,7 @@ function openCameraModal(camera = null) {
   const passwordExtra = camera
     ? ` placeholder="${gemtPassword ? "Gemt – skriv kun for at ændre" : "Ingen gemt – påkrævet til alarm"}"`
     : "";
-  const body = `${field("Navn", "name", camera?.name || "", "text", "required maxlength=120")}${field("IP-adresse eller hostnavn", "host", pieces.host, "text", "required maxlength=250 placeholder='192.168.1.219'")}<div class="form-row"><div>${protocol}</div><div><label for="field-port">Web-port</label><input id="field-port" name="port" type="number" value="${escapeHtml(pieces.port)}" min="1" max="65535" step="1" required></div></div><p class="muted small-copy">Web-porten bruges til kameraets API (snapshots + AI-tilstand). Reolink-standarder: HTTP 80, HTTPS 443 – nyere NVR'er accepterer ofte kun HTTPS. Prøv HTTP 80 først, derefter 443. Kanal 0 er den første stream.</p>${field("Brugernavn", "username", camera?.username || "", "text", "maxlength=320")}${field("Password", "password", "", "password", `maxlength=200${passwordExtra}`)}${field("Kanal (0–31)", "channel", camera?.channel ?? 0, "number", "min=0 max=31 step=1")}${field("Live-stream URL (RTSP)", "live_stream_url", camera?.live_stream_url || "", "text", "maxlength=2000 placeholder='rtsp://brugernavn:kode@192.168.1.174:554/h264Preview_01_main'")}<p class="muted small-copy">Live-streamen bruges til video i aktivitets-popuppen og i “▶” på kameraet. Dashboardet konverterer RTSP automatisk via ffmpeg, så det kan vises i browseren. Brug kameraets RTSP-adresse, fx <code>rtsp://brugernavn:kode@IP:554/h264Preview_01_main</code> (mainstream) eller <code>…/h264Preview_01_sub</code> (let sub-stream). Lad feltet stå tomt, hvis du ikke vil streame.</p><div class="form-row"><label class="check-label"><input type="checkbox" name="person_enabled" ${camera?.person_enabled !== false ? "checked" : ""}> Person-alarm</label><label class="check-label"><input type="checkbox" name="vehicle_enabled" ${camera?.vehicle_enabled !== false ? "checked" : ""}> Køretøj-alarm</label><label class="check-label"><input type="checkbox" name="snapshots_enabled" ${camera?.snapshots_enabled !== false ? "checked" : ""}> Snapshots</label><label class="check-label"><input type="checkbox" name="popup_enabled" ${camera?.popup_enabled !== false ? "checked" : ""}> Vis popup ved aktivitet</label></div><p class="muted small-copy">Popup er kun til for de kameraer, der skal springe frem paa skaermen, typisk indkørslen. Slaar du den fra, logger kameraet stadig aktivitet, men der dukker ingen popup op.</p>`;
+  const body = `${field("Navn", "name", camera?.name || "", "text", "required maxlength=120")}${field("IP-adresse eller hostnavn", "host", pieces.host, "text", "required maxlength=250 placeholder='192.168.1.219'")}<div class="form-row"><div>${protocol}</div><div><label for="field-port">Web-port</label><input id="field-port" name="port" type="number" value="${escapeHtml(pieces.port)}" min="1" max="65535" step="1" required></div></div><p class="muted small-copy">Web-porten bruges til kameraets API (snapshots + AI-tilstand). Reolink-standarder: HTTP 80, HTTPS 443 – nyere NVR'er accepterer ofte kun HTTPS. Prøv HTTP 80 først, derefter 443. Kanal 0 er den første stream.</p>${field("Brugernavn", "username", camera?.username || "", "text", "maxlength=320")}${field("Password", "password", "", "password", `maxlength=200${passwordExtra}`)}${field("Kanal (0–31)", "channel", camera?.channel ?? 0, "number", "min=0 max=31 step=1")}${field("Live-stream URL (RTSP)", "live_stream_url", camera?.live_stream_url || "", "text", "maxlength=2000 placeholder='rtsp://brugernavn:kode@192.168.1.174:554/h264Preview_01_main'")}<p class="muted small-copy">Live-streamen bruges til video i aktivitets-popuppen og i play-knappen på kameraet. Dashboardet konverterer RTSP automatisk via ffmpeg, så det kan vises i browseren. Brug kameraets RTSP-adresse, fx <code>rtsp://brugernavn:kode@IP:554/h264Preview_01_main</code> (mainstream) eller <code>…/h264Preview_01_sub</code> (let sub-stream). Lad feltet stå tomt, hvis du ikke vil streame.</p><div class="form-row"><label class="check-label"><input type="checkbox" name="person_enabled" ${camera?.person_enabled !== false ? "checked" : ""}> Person-alarm</label><label class="check-label"><input type="checkbox" name="vehicle_enabled" ${camera?.vehicle_enabled !== false ? "checked" : ""}> Køretøj-alarm</label><label class="check-label"><input type="checkbox" name="snapshots_enabled" ${camera?.snapshots_enabled !== false ? "checked" : ""}> Snapshots</label><label class="check-label"><input type="checkbox" name="popup_enabled" ${camera?.popup_enabled !== false ? "checked" : ""}> Vis popup ved aktivitet</label></div><p class="muted small-copy">Popup er kun til for de kameraer, der skal springe frem paa skaermen, typisk indkørslen. Slaar du den fra, logger kameraet stadig aktivitet, men der dukker ingen popup op.</p>`;
   openModal(title, body, async (values) => {
     const payload = {
       name: values.name,
@@ -1815,9 +2033,9 @@ function renderSonosSpeakers() {
       <header class="sonos-header">
         <div class="sonos-name"><strong>${escapeHtml(speaker.name)}</strong><span>${escapeHtml(speaker.host)} · ${escapeHtml(speaker.online ? sonosStateLabel(speaker.state) : (speaker.error || "Offline"))}</span></div>
         <div class="sonos-actions">
-          <button class="icon-button" data-sonos-test type="button" title="Test forbindelse" aria-label="Test forbindelse">✓</button>
-          <button class="icon-button" data-sonos-edit type="button" title="Rediger" aria-label="Rediger">✎</button>
-          <button class="icon-button" data-sonos-delete type="button" title="Slet" aria-label="Slet">×</button>
+          <button class="icon-button" data-sonos-test type="button" title="Test forbindelse" aria-label="Test forbindelse">${icon("check")}</button>
+          <button class="icon-button" data-sonos-edit type="button" title="Rediger" aria-label="Rediger">${icon("pencil")}</button>
+          <button class="icon-button" data-sonos-delete type="button" title="Slet" aria-label="Slet">${icon("trash")}</button>
         </div>
       </header>
       <div class="sonos-now">
@@ -1829,14 +2047,14 @@ function renderSonosSpeakers() {
         </div>
       </div>
       <div class="sonos-transport">
-        <button class="sonos-control" data-sonos-action="previous" type="button" aria-label="Forrige">⏮</button>
-        <button class="sonos-control primary-control" data-sonos-action="play" type="button" aria-label="Afspil">▶</button>
-        <button class="sonos-control" data-sonos-action="pause" type="button" aria-label="Pause">⏸</button>
-        <button class="sonos-control" data-sonos-action="stop" type="button" aria-label="Stop">⏹</button>
-        <button class="sonos-control" data-sonos-action="next" type="button" aria-label="Næste">⏭</button>
+        <button class="sonos-control" data-sonos-action="previous" type="button" aria-label="Forrige">${icon("previous")}</button>
+        <button class="sonos-control primary-control" data-sonos-action="play" type="button" aria-label="Afspil">${icon("play")}</button>
+        <button class="sonos-control" data-sonos-action="pause" type="button" aria-label="Pause">${icon("pause")}</button>
+        <button class="sonos-control" data-sonos-action="stop" type="button" aria-label="Stop">${icon("stop")}</button>
+        <button class="sonos-control" data-sonos-action="next" type="button" aria-label="Næste">${icon("next")}</button>
       </div>
       <div class="sonos-volume">
-        <button class="sonos-control" data-sonos-action="mute" type="button" aria-label="Lyd fra eller ti">${speaker.mute ? "🔇" : "🔊"}</button>
+        <button class="sonos-control" data-sonos-action="mute" type="button" aria-label="Lyd fra eller ti">${speaker.mute ? icon("volumeOff") : icon("volumeOn")}</button>
         <input type="range" min="0" max="100" step="1" value="${volume}" data-sonos-volume aria-label="Lydstyrke">
         <span class="sonos-volume-value">${volume}%</span>
       </div>
@@ -1870,7 +2088,7 @@ function renderSonosFavorites() {
   if (quickTarget) {
     const quick = state.sonos?.quick_favorites || [];
     quickTarget.innerHTML = quick.length
-      ? quick.map((fav) => `<button class="sonos-chip" data-sonos-play-favorite="${escapeHtml(fav.id)}" type="button">▶ ${escapeHtml(fav.title)}</button>`).join("")
+      ? quick.map((fav) => `<button class="sonos-chip" data-sonos-play-favorite="${escapeHtml(fav.id)}" type="button">${icon("play", 13)} ${escapeHtml(fav.title)}</button>`).join("")
       : `<span class="muted small-copy">Ingen hurtige favoritter endnu. Klik stjernen på en favorit nedenfor.</span>`;
   }
   const listTarget = $("#sonos-favorites");
@@ -1881,9 +2099,9 @@ function renderSonosFavorites() {
     return;
   }
   listTarget.innerHTML = favorites.map((fav) => `<div class="sonos-favorite ${fav.quick ? "is-quick" : ""}">
-    <button class="sonos-favorite-play" data-sonos-play-favorite="${escapeHtml(fav.id)}" type="button" title="Afspil" aria-label="Afspil ${escapeHtml(fav.title)}">▶</button>
+    <button class="sonos-favorite-play" data-sonos-play-favorite="${escapeHtml(fav.id)}" type="button" title="Afspil" aria-label="Afspil ${escapeHtml(fav.title)}">${icon("play", 14)}</button>
     <div class="sonos-favorite-copy"><strong>${escapeHtml(fav.title)}</strong><span>${escapeHtml(fav.uri)}</span></div>
-    <button class="sonos-star ${fav.quick ? "active" : ""}" data-sonos-toggle-favorite="${escapeHtml(fav.id)}" type="button" title="${fav.quick ? "Fjern fra hurtige" : "Føj til hurtige"}">${fav.quick ? "★" : "☆"}</button>
+    <button class="sonos-star ${fav.quick ? "active" : ""}" data-sonos-toggle-favorite="${escapeHtml(fav.id)}" type="button" title="${fav.quick ? "Fjern fra hurtige" : "Føj til hurtige"}">${icon("star", 17)}</button>
   </div>`).join("");
 }
 
@@ -1923,8 +2141,8 @@ function renderSonosScenes() {
   const scenes = state.sonos.scenes || [];
   target.innerHTML = scenes.length
     ? scenes.map((scene) => `<div class="sonos-scene">
-        <button class="sonos-scene-play" data-sonos-apply-scene="${escapeHtml(scene.id)}" type="button">▶ ${escapeHtml(scene.name)}</button>
-        <button class="icon-button" data-sonos-delete-scene="${escapeHtml(scene.id)}" type="button" aria-label="Slet scene">×</button>
+        <button class="sonos-scene-play" data-sonos-apply-scene="${escapeHtml(scene.id)}" type="button">${icon("play", 14)} ${escapeHtml(scene.name)}</button>
+        <button class="icon-button" data-sonos-delete-scene="${escapeHtml(scene.id)}" type="button" aria-label="Slet scene">${icon("trash")}</button>
       </div>`).join("")
     : `<span class="muted small-copy">Ingen scener endnu. Tryk “Gem scene fra nu” for at gemme lydstyrker og grupper, som de ser ud lige nu.</span>`;
 }
@@ -2248,6 +2466,22 @@ function findResource(type, id) {
   return list?.find((item) => String(item.id) === String(id));
 }
 
+function closeNavMore() {
+  const toggle = $("#nav-more-toggle");
+  const menu = $("#nav-more-menu");
+  if (menu) menu.hidden = true;
+  if (toggle) toggle.setAttribute("aria-expanded", "false");
+}
+
+function toggleNavMore() {
+  const toggle = $("#nav-more-toggle");
+  const menu = $("#nav-more-menu");
+  if (!toggle || !menu) return;
+  const open = menu.hidden;
+  menu.hidden = !open;
+  toggle.setAttribute("aria-expanded", String(open));
+}
+
 function showView(view) {
   const available = $$("[data-view-panel]");
   const target = available.find((panel) => panel.dataset.viewPanel === view) ? view : "today";
@@ -2257,7 +2491,13 @@ function showView(view) {
     state.sonosTimer = null;
   }
   localStorage.setItem("fd-view", target);
+  const primaryViews = ["forside", "today", "chores", "calendar", "school", "aula"];
   $$(".nav-button").forEach((button) => button.classList.toggle("active", button.dataset.view === target));
+  const moreToggle = $("#nav-more-toggle");
+  if (moreToggle) {
+    moreToggle.classList.toggle("active", !primaryViews.includes(target));
+    closeNavMore();
+  }
   document.body.classList.toggle("paa-forside", target === "forside");
   // Topbaren skrumper paa forsiden, saa hoejden af den skal maales igen,
   // ellers regner forsiden sin hojde efter den gamle topbar.
@@ -2266,6 +2506,7 @@ function showView(view) {
   if (target === "calendar") loadCalendarEvents();
   if (target === "school") loadSchoolEvents();
   if (target === "aula") loadAula();
+  if (target === "chores") loadChores();
   if (target === "cameras") loadCameras(true);
   if (target === "sonos") loadSonos();
   if (target === "forside") fitForsideHoursIcons($("#forside-hours"));
@@ -2527,7 +2768,7 @@ function aulaFilter(rows) {
 }
 
 function aulaStarButton(kind, id, starred, label) {
-  return `<button class="aula-star${starred ? " active" : ""}" type="button" data-aula-star="${escapeHtml(kind)}" data-aula-id="${escapeHtml(id)}" aria-pressed="${starred ? "true" : "false"}" title="${starred ? "Fjern stjerne" : "Sæt stjerne"}" aria-label="${escapeHtml(`${starred ? "Fjern stjerne fra" : "Sæt stjerne på"} ${label}`)}">${starred ? "★" : "☆"}</button>`;
+  return `<button class="aula-star${starred ? " active" : ""}" type="button" data-aula-star="${escapeHtml(kind)}" data-aula-id="${escapeHtml(id)}" aria-pressed="${starred ? "true" : "false"}" title="${starred ? "Fjern stjerne" : "Sæt stjerne"}" aria-label="${escapeHtml(`${starred ? "Fjern stjerne fra" : "Sæt stjerne på"} ${label}`)}">${icon("star", 18)}</button>`;
 }
 
 function aulaUnreadBadge(item) {
@@ -2805,8 +3046,24 @@ function bindEvents() {
       button.disabled = false;
     }
   });
-  $$(".nav-button").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
+  $$(".nav-button").forEach((button) => {
+    if (button.id === "nav-more-toggle") return;
+    button.addEventListener("click", () => showView(button.dataset.view));
+  });
   $$("[data-view-link]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.viewLink)));
+  $("#nav-more-toggle").addEventListener("click", (event) => {
+    event.stopPropagation();
+    toggleNavMore();
+  });
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".nav-more")) closeNavMore();
+  });
+  $("#add-chore-button").addEventListener("click", () => openChoreModal());
+  $("#chore-reset").addEventListener("click", resetChores);
+  $("#chores-grid").addEventListener("change", (event) => {
+    const id = event.target.dataset.choreCheck;
+    if (id) toggleChoreCheck(id, event.target.checked);
+  });
   bindSonosEvents();
   $("#refresh-button").addEventListener("click", () => loadSummary());
   $("#restart-button").addEventListener("click", genindlaesAlt);
@@ -3113,6 +3370,11 @@ function bindEvents() {
     if (target.dataset.deleteCheck) deleteChecklistItem(target.dataset.deleteCheck, state.summary.checklist.find((item) => String(item.id) === String(target.dataset.deleteCheck))?.source === "icloud");
     if (target.dataset.deleteReminder) deleteEventReminder(target.dataset.deleteReminder);
     if (target.dataset.toggleReminder) toggleEventReminder(target.dataset.toggleReminder);
+    if (target.dataset.editChore) openChoreModal(findChore(target.dataset.editChore)?.chore || null);
+    if (target.dataset.addChore !== undefined) openChoreModal();
+    if (target.dataset.addChoreMember !== undefined) openChoreModal(null, target.dataset.addChoreMember);
+    if (target.dataset.choreTemplate !== undefined) createChoreTemplate();
+    if (target.dataset.reloadChores !== undefined) loadChores();
   });
   modalRoot.addEventListener("click", (event) => { if (event.target === modalRoot || event.target.closest("[data-close-modal]")) closeModal(); });
   const detectPopup = $("#detect-popup");
@@ -3124,6 +3386,7 @@ function bindEvents() {
     if (event.key !== "Escape") return;
     if (!$("#detect-popup").hidden) { dismissDetectPopup(); return; }
     if (!modalRoot.hidden) closeModal();
+    closeNavMore();
   });
   window.addEventListener("online", () => loadSummary(true));
   window.addEventListener("offline", () => setConnection(false, "Offline"));

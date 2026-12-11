@@ -53,25 +53,43 @@
       </div>
       <div class="topbar-actions">
         <span class="connection-pill" id="connection-pill"><span class="status-dot"></span> Forbinder</span>
-        <button class="icon-button" id="theme-toggle" type="button" aria-label="Skift mellem lyst og mørkt" title="Skift tema">◐</button>
-        <button class="icon-button" id="refresh-button" type="button" aria-label="Opdater dashboard" title="Opdater">↻</button>
-        <button class="icon-button" id="settings-shortcut" type="button" aria-label="Åbn indstillinger" title="Indstillinger">⚙</button>
-        <button class="icon-button is-restart" id="restart-button" type="button" aria-label="Genindlæs hele siden og hent nyt UI" title="Genindlæs alt — henter nyt UI">⟳</button>
+        <button class="icon-button" id="theme-toggle" type="button" aria-label="Skift mellem lyst og mørkt" title="Skift tema">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/></svg>
+        </button>
+        <button class="icon-button" id="refresh-button" type="button" aria-label="Opdater dashboard" title="Opdater">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.4 6.1"/><path d="M20 4.5v6.5h-6.5"/></svg>
+        </button>
+        <button class="icon-button" id="settings-shortcut" type="button" aria-label="Åbn indstillinger" title="Indstillinger">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+        </button>
+        <button class="icon-button is-restart" id="restart-button" type="button" aria-label="Genindlæs hele siden og hent nyt UI" title="Genindlæs alt — henter nyt UI">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4 4.8v5.4h5.4"/></svg>
+        </button>
       </div>
     </header>
 
     <nav class="main-nav" aria-label="Dashboard navigation">
       <button class="nav-button active" data-view="forside" type="button">Forside</button>
       <button class="nav-button" data-view="today" type="button">I dag</button>
+      <button class="nav-button" data-view="chores" type="button">Gøremål</button>
       <button class="nav-button" data-view="calendar" type="button">Kalender</button>
       <button class="nav-button" data-view="school" type="button">Skoleskema</button>
       <button class="nav-button" data-view="aula" type="button">Aula</button>
-      <button class="nav-button" data-view="birthdays" type="button">Fødselsdage</button>
-      <button class="nav-button" data-view="widgets" type="button">Widgets</button>
-      <button class="nav-button" data-view="cameras" type="button">Kameraer</button>
-      <button class="nav-button" data-view="sonos" type="button">Sonos</button>
-      <button class="nav-button" data-view="settings" type="button">Indstillinger</button>
-      <button class="nav-button" data-view="layout" type="button">Layout</button>
+      <div class="nav-more">
+        <button class="nav-button nav-more-toggle" id="nav-more-toggle" type="button" aria-expanded="false" aria-controls="nav-more-menu">
+          Mere
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="nav-more-menu" id="nav-more-menu" hidden>
+          <button class="nav-button" data-view="birthdays" type="button">Fødselsdage</button>
+          <button class="nav-button" data-view="widgets" type="button">Widgets</button>
+          <button class="nav-button" data-view="cameras" type="button">Kameraer</button>
+          <button class="nav-button" data-view="sonos" type="button">Sonos</button>
+          <div class="nav-more-divider" role="separator"></div>
+          <button class="nav-button" data-view="layout" type="button">Layout</button>
+          <button class="nav-button" data-view="settings" type="button">Indstillinger</button>
+        </div>
+      </div>
     </nav>
 
     <main class="content">
@@ -161,26 +179,49 @@
             <div id="today-checklist" class="checklist"></div>
           </article>
           <article class="panel" id="icloud-note-card" data-card="icloud-note" hidden>
-            <div class="panel-heading"><div><p class="eyebrow">Fra iCloud</p><h2 id="icloud-note-title">iCloud-note</h2></div><button class="icon-button" id="icloud-note-edit" type="button" aria-label="Rediger iCloud-note" title="Rediger">✎</button></div>
+            <div class="panel-heading"><div><p class="eyebrow">Fra iCloud</p><h2 id="icloud-note-title">iCloud-note</h2></div><button class="icon-button" id="icloud-note-edit" type="button" aria-label="Rediger iCloud-note" title="Rediger"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="m13.5 6.5 3 3"/></svg></button></div>
             <div id="today-icloud-note" class="icloud-note-body"><p class="muted small-copy">Indlæser…</p></div>
           </article>
         </div>
+      </section>
+
+      <section id="view-chores" class="view" data-view-panel="chores">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Daglige rutiner</p>
+            <h1>Gøremål</h1>
+          </div>
+          <div class="section-actions">
+            <button class="button secondary" id="chore-reset" type="button">Nulstil dagen</button>
+            <button class="button primary" id="add-chore-button" type="button">Nyt gøremål</button>
+          </div>
+        </div>
+        <div class="chores-toolbar">
+          <p class="chores-intro" id="chores-intro">Hver person har sin egen kolonne. Tjekmarkerne nulstilles hver dag.</p>
+          <div class="chores-progress" id="chores-progress">
+            <div class="chores-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Dagens gøremål">
+              <span id="chores-progress-bar"></span>
+            </div>
+            <span class="chores-progress-label" id="chores-progress-label">0 af 0</span>
+          </div>
+        </div>
+        <div id="chores-grid" class="chores-grid" aria-live="polite"></div>
       </section>
 
       <section id="view-calendar" class="view" data-view-panel="calendar">
         <div class="section-heading">
           <div><p class="eyebrow">Familiekalender</p><h1>Kalender</h1></div>
           <div class="section-actions">
-            <button class="button secondary" id="calendar-prev" type="button" aria-label="Forrige uge">‹</button>
+            <button class="button secondary" id="calendar-prev" type="button" aria-label="Forrige uge"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
             <button class="button secondary" id="calendar-today" type="button">I dag</button>
-            <button class="button secondary" id="calendar-next" type="button" aria-label="Næste uge">›</button>
+            <button class="button secondary" id="calendar-next" type="button" aria-label="Næste uge"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
             <button class="button primary" id="add-calendar-button" type="button">Tilføj kalender</button>
           </div>
         </div>
         <div class="calendar-toolbar panel">
-          <button class="icon-button" id="calendar-prev-month" type="button" aria-label="Forrige måned">‹</button>
+          <button class="icon-button" id="calendar-prev-month" type="button" aria-label="Forrige måned"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
           <strong id="calendar-range-title">—</strong>
-          <button class="icon-button" id="calendar-next-month" type="button" aria-label="Næste måned">›</button>
+          <button class="icon-button" id="calendar-next-month" type="button" aria-label="Næste måned"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
           <span class="toolbar-spacer"></span>
           <span class="muted" id="calendar-count">0 aftaler</span>
         </div>
@@ -204,9 +245,9 @@
         <div class="section-heading">
           <div><p class="eyebrow">Aula og skolekalendere</p><h1>Skoleskema</h1></div>
           <div class="section-actions">
-            <button class="button secondary" id="school-prev" type="button" aria-label="Forrige skoleuge">‹</button>
+            <button class="button secondary" id="school-prev" type="button" aria-label="Forrige skoleuge"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
             <button class="button secondary" id="school-today" type="button">I dag</button>
-            <button class="button secondary" id="school-next" type="button" aria-label="Næste skoleuge">›</button>
+            <button class="button secondary" id="school-next" type="button" aria-label="Næste skoleuge"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
             <button class="button primary" id="add-school-button" type="button">Tilføj skoleskema</button>
           </div>
         </div>

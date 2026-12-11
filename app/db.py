@@ -2,7 +2,7 @@ import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -75,6 +75,24 @@ DEFAULT_SETTINGS = {
     "aula_institution_profile_ids": "[]",
     "today_custom_css": "",
 }
+
+
+#: Daglige rutiner. "weekend" vises kun lørdag og søndag; resten hver dag.
+CHORE_PERIODS = {
+    "morning": "Morgen",
+    "afternoon": "Eftermiddag",
+    "evening": "Aften",
+    "weekend": "Weekend",
+}
+
+#: Standardrutiner, som kan oprettes med ét tryk på en tom side.
+CHORE_TEMPLATES = (
+    ("Rede seng", "morning"),
+    ("Gøre taske klar", "morning"),
+    ("Tømme taske", "afternoon"),
+    ("Rydde op i 20 min", "afternoon"),
+    ("Gøre rent på værelset", "weekend"),
+)
 
 
 def utc_now() -> str:
@@ -197,6 +215,27 @@ class Database:
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+                -- Daglige rutiner. Selve gøremålet er varigt, men tjekket
+                -- gemmes pr. dato. Derfor nulstilles listen hver dag uden
+                -- at nogen skal køre en opgave midnat.
+                CREATE TABLE IF NOT EXISTS daily_chores (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    member_id INTEGER REFERENCES family_members(id) ON DELETE CASCADE,
+                    title TEXT NOT NULL,
+                    period TEXT NOT NULL DEFAULT 'morning',
+                    sort_order INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS daily_chores_member_idx
+                    ON daily_chores(member_id, sort_order);
+                CREATE TABLE IF NOT EXISTS daily_chore_checks (
+                    chore_id INTEGER NOT NULL REFERENCES daily_chores(id) ON DELETE CASCADE,
+                    date TEXT NOT NULL,
+                    checked_at TEXT NOT NULL,
+                    PRIMARY KEY (chore_id, date)
+                );
+                CREATE INDEX IF NOT EXISTS daily_chore_checks_date_idx
+                    ON daily_chore_checks(date);
                 CREATE TABLE IF NOT EXISTS event_reminders (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     source_kind TEXT NOT NULL DEFAULT 'calendar',
@@ -992,6 +1031,166 @@ class Database:
                 connection.execute("DELETE FROM checklist_items WHERE id = ?", (item_id,)).rowcount
                 > 0
             )
+
+    # ---------- Daglige gøremål ----------
+    # Gøremålet ejes af et familiemedlem (eller ingen = fælles). Tjekket
+    # gemmes som en række pr. dato, så "nulstil hver dag" blot betyder, at
+    # dagens dato ikke har nogen rækker endnu.
+
+    def list_chores(self, selected: date) -> list[dict[str, Any]]:
+        weekend = selected.weekday() >= 5
+        with self.connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT c.*, CASE WHEN k.chore_id IS NULL THEN 0 ELSE 1 END AS done,
+                       k.checked_at AS checked_at
+                FROM daily_chores c
+                LEFT JOIN daily_chore_checks k
+                  ON k.chore_id = c.id AND k.date = ?
+                ORDER BY c.sort_order, c.id
+                """,
+                (selected.isoformat(),),
+            ).fetchall()
+        items = [self._public(row) for row in rows]
+        if weekend:
+            return items
+        return [item for item in items if item.get("period") != "weekend"]
+
+    def list_chore_columns(self, selected: date) -> list[dict[str, Any]]:
+        """Én kolonne pr. familiemedlem med gøremål grupperet efter tid."""
+        members = self.list_members()
+        chores = self.list_chores(selected)
+        by_member: dict[Optional[int], list[dict[str, Any]]] = {}
+        for chore in chores:
+            by_member.setdefault(chore.get("member_id"), []).append(chore)
+        columns = [
+            self._chore_column(
+                member,
+                member["name"],
+                member.get("color") or "#5c7cfa",
+                member.get("avatar_url"),
+                by_member.get(member["id"], []),
+            )
+            for member in members
+        ]
+        # Gøremål uden ejer vises som en fælles kolonne, så de ikke forsvinder.
+        if by_member.get(None):
+            columns.append(self._chore_column(None, "Fælles", "#8e8e93", None, by_member[None]))
+        return columns
+
+    @staticmethod
+    def _chore_column(
+        member: Optional[dict[str, Any]],
+        name: str,
+        color: str,
+        avatar_url: Optional[str],
+        items: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        periods = []
+        for key, label in CHORE_PERIODS.items():
+            chores = [item for item in items if item.get("period") == key]
+            if chores:
+                periods.append({"period": key, "label": label, "chores": chores})
+        total = len(items)
+        done = sum(1 for item in items if item.get("done"))
+        return {
+            "member": member,
+            "name": name,
+            "color": color,
+            "avatar_url": avatar_url,
+            "periods": periods,
+            "total": total,
+            "done": done,
+        }
+
+    def count_chores(self) -> int:
+        with self.connection() as connection:
+            return int(connection.execute("SELECT COUNT(*) FROM daily_chores").fetchone()[0])
+
+    def create_chore(self, member_id: Optional[int], title: str, period: str) -> dict[str, Any]:
+        now = utc_now()
+        with self.connection() as connection:
+            order = connection.execute(
+                "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM daily_chores"
+            ).fetchone()[0]
+            cursor = connection.execute(
+                "INSERT INTO daily_chores(member_id, title, period, sort_order, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (member_id, title, period, order, now),
+            )
+            row = connection.execute(
+                "SELECT * FROM daily_chores WHERE id = ?", (cursor.lastrowid,)
+            ).fetchone()
+        return self._public(row)
+
+    def update_chore(self, chore_id: int, values: dict[str, Any]) -> Optional[dict[str, Any]]:
+        fields = {
+            key: value
+            for key, value in values.items()
+            if key in {"member_id", "title", "period", "sort_order"}
+        }
+        if not fields:
+            return self.get_chore(chore_id)
+        assignments = ", ".join(f"{key} = ?" for key in fields)
+        with self.connection() as connection:
+            connection.execute(
+                f"UPDATE daily_chores SET {assignments} WHERE id = ?",
+                [*fields.values(), chore_id],
+            )
+        return self.get_chore(chore_id)
+
+    def get_chore(self, chore_id: int) -> Optional[dict[str, Any]]:
+        with self.connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM daily_chores WHERE id = ?", (chore_id,)
+            ).fetchone()
+        return self._public(row) if row else None
+
+    def delete_chore(self, chore_id: int) -> bool:
+        with self.connection() as connection:
+            return (
+                connection.execute("DELETE FROM daily_chores WHERE id = ?", (chore_id,)).rowcount
+                > 0
+            )
+
+    def set_chore_check(self, chore_id: int, selected: date, done: bool) -> bool:
+        with self.connection() as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM daily_chores WHERE id = ?", (chore_id,)
+            ).fetchone()
+            if not exists:
+                return False
+            if done:
+                connection.execute(
+                    "INSERT INTO daily_chore_checks(chore_id, date, checked_at) VALUES (?, ?, ?) "
+                    "ON CONFLICT(chore_id, date) DO UPDATE SET checked_at = excluded.checked_at",
+                    (chore_id, selected.isoformat(), utc_now()),
+                )
+            else:
+                connection.execute(
+                    "DELETE FROM daily_chore_checks WHERE chore_id = ? AND date = ?",
+                    (chore_id, selected.isoformat()),
+                )
+        return True
+
+    def reset_chore_checks(self, selected: date) -> int:
+        with self.connection() as connection:
+            return connection.execute(
+                "DELETE FROM daily_chore_checks WHERE date = ?", (selected.isoformat(),)
+            ).rowcount
+
+    def create_default_chores(self) -> int:
+        """Opretter de små standardrutiner til hver person, hvis listen er tom."""
+        if self.count_chores():
+            return 0
+        members = self.list_members()
+        targets: list[Optional[int]] = [member["id"] for member in members] or [None]
+        created = 0
+        for member_id in targets:
+            for title, period in CHORE_TEMPLATES:
+                self.create_chore(member_id, title, period)
+                created += 1
+        return created
 
     def list_event_reminders(self) -> list[dict[str, Any]]:
         """Alle huskelinjer, uanset om de er aktive lige nu."""

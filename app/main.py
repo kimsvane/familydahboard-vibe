@@ -40,6 +40,9 @@ from .schemas import (
     CameraUpdate,
     ChecklistCreate,
     ChecklistUpdate,
+    ChoreCheck,
+    ChoreCreate,
+    ChoreUpdate,
     FrameCreate,
     FrameUpdate,
     LoginRequest,
@@ -824,6 +827,72 @@ async def delete_checklist_item(item_id: int) -> dict[str, bool]:
     else:
         database.delete_checklist_item(item_id)
     return {"deleted": True}
+
+
+# ---------- Daglige gøremål ----------
+# Rutinerne nulstilles ikke ved at slette noget: tjekket gemmes pr. dato,
+# så en ny dag ganske enkelt ikke har nogen rækker endnu.
+
+
+@app.get("/api/chores", dependencies=[Depends(require_auth)])
+async def list_chores(day: Optional[str] = Query(default=None, alias="date")) -> dict[str, Any]:
+    selected = _parse_query_date(day, _today())
+    return {
+        "date": selected.isoformat(),
+        "weekend": selected.weekday() >= 5,
+        "columns": database.list_chore_columns(selected),
+    }
+
+
+@app.post("/api/chores", status_code=201, dependencies=[Depends(require_auth)])
+async def create_chore(payload: ChoreCreate) -> dict[str, Any]:
+    title = payload.title.strip()
+    if not title:
+        raise HTTPException(status_code=422, detail="Gøremålet skal have en titel")
+    if payload.member_id is not None and not database.get_member(payload.member_id):
+        raise HTTPException(status_code=404, detail="Familiemedlem ikke fundet")
+    return {"chore": database.create_chore(payload.member_id, title, payload.period)}
+
+
+@app.post("/api/chores/template", status_code=201, dependencies=[Depends(require_auth)])
+async def create_chore_template() -> dict[str, int]:
+    """Opretter standardrutiner, men rører ikke en liste der allerede har gøremål."""
+    return {"created": database.create_default_chores()}
+
+
+@app.post("/api/chores/reset", dependencies=[Depends(require_auth)])
+async def reset_chores(day: Optional[str] = Query(default=None, alias="date")) -> dict[str, Any]:
+    selected = _parse_query_date(day, _today())
+    return {"date": selected.isoformat(), "reset": database.reset_chore_checks(selected)}
+
+
+@app.patch("/api/chores/{chore_id}", dependencies=[Depends(require_auth)])
+async def update_chore(chore_id: int, payload: ChoreUpdate) -> dict[str, Any]:
+    if not database.get_chore(chore_id):
+        raise HTTPException(status_code=404, detail="Gøremål ikke fundet")
+    values = payload.model_dump(exclude_unset=True)
+    if values.get("member_id") is not None and not database.get_member(values["member_id"]):
+        raise HTTPException(status_code=404, detail="Familiemedlem ikke fundet")
+    if "title" in values:
+        values["title"] = (values["title"] or "").strip()
+        if not values["title"]:
+            raise HTTPException(status_code=422, detail="Gøremålet skal have en titel")
+    return {"chore": database.update_chore(chore_id, values)}
+
+
+@app.delete("/api/chores/{chore_id}", dependencies=[Depends(require_auth)])
+async def delete_chore(chore_id: int) -> dict[str, bool]:
+    if not database.delete_chore(chore_id):
+        raise HTTPException(status_code=404, detail="Gøremål ikke fundet")
+    return {"deleted": True}
+
+
+@app.put("/api/chores/{chore_id}/check", dependencies=[Depends(require_auth)])
+async def check_chore(chore_id: int, payload: ChoreCheck) -> dict[str, Any]:
+    selected = payload.checked_date or _today()
+    if not database.set_chore_check(chore_id, selected, payload.done):
+        raise HTTPException(status_code=404, detail="Gøremål ikke fundet")
+    return {"date": selected.isoformat(), "checked": payload.done}
 
 
 @app.get("/api/settings", dependencies=[Depends(require_auth)])

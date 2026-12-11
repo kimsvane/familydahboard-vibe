@@ -122,6 +122,26 @@ class ChecklistUpdate(Model):
     sort_order: Optional[int] = Field(default=None, ge=0, le=10000)
 
 
+class ChoreCreate(Model):
+    member_id: Optional[int] = Field(default=None, ge=1)
+    title: str = Field(min_length=1, max_length=200)
+    period: Literal["morning", "afternoon", "evening", "weekend"] = "morning"
+
+
+class ChoreUpdate(Model):
+    member_id: Optional[int] = Field(default=None, ge=1)
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    period: Optional[Literal["morning", "afternoon", "evening", "weekend"]] = None
+    sort_order: Optional[int] = Field(default=None, ge=0, le=10000)
+
+
+class ChoreCheck(Model):
+    # Feltet heder "date" i API'et, men kan ikke hede det internt: så skygger
+    # det for dato-typen i klassens krop.
+    checked_date: Optional[date] = Field(default=None, alias="date")
+    done: bool = True
+
+
 class CameraCreate(Model):
     name: str = Field(min_length=1, max_length=120)
     host: str = Field(min_length=3, max_length=500)

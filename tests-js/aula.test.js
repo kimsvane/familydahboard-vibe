@@ -268,7 +268,7 @@ tjek("stjerneknappen følger den lokale stjerne", () => {
   const med = context.aulaPostItem(opslag);
   assert.ok(med.includes('data-aula-star="post"'));
   assert.ok(med.includes('aria-pressed="true"'));
-  assert.ok(med.includes("★"));
+  assert.ok(med.includes("<svg"));
   const uden = context.aulaPostItem({ ...opslag, starred: false });
   assert.ok(uden.includes('aria-pressed="false"'));
 });
