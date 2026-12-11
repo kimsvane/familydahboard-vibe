@@ -347,6 +347,70 @@ tjek("huskelinjer har hverken klokketid eller tid ved heldag", () => {
   assert.ok(!mål.innerHTML.includes("forside-hint__hvornår"));
 });
 
+function medTickerElementer(kør) {
+  const lav = () => ({
+    hidden: false,
+    innerHTML: "",
+    textContent: "",
+    style: {},
+    classList: { add() {}, remove() {}, toggle() {} },
+    querySelector() { return noopElement; },
+    getBoundingClientRect() { return { width: 0, height: 0 }; },
+  });
+  const elementer = {
+    "#forside-hints": lav(),
+    "#forside-ticker": lav(),
+    "#forside-ticker-inner": lav(),
+    "#forside-ticker-label": lav(),
+  };
+  const gemt = context.document.querySelector;
+  context.document.querySelector = (vælger) => elementer[vælger] || noopElement;
+  vm.runInContext('state.settings = { forside_layout: "secondary" }', context);
+  try { kør(elementer); } finally {
+    context.document.querySelector = gemt;
+    vm.runInContext("state.settings = {}", context);
+  }
+  return elementer;
+}
+
+tjek("i sekundaert layout loeber Aula-linjerne i tickeren i stedet for boksen", () => {
+  const elementer = medTickerElementer((els) => {
+    renderForsideHints([
+      { text: "Julehilsen · Anne-Mette Hvas", local_time: "08:27", source_kind: "aula_post" },
+      { text: "Luciaoptog", local_time: "12:15", source_kind: "aula_post" },
+    ]);
+    assert.equal(els["#forside-ticker"].hidden, false);
+    const html = els["#forside-ticker-inner"].innerHTML;
+    assert.ok(html.includes("Julehilsen · Anne-Mette Hvas · 08:27"));
+    // Indholdet staar to gange, saa rulningen kan loebe i et loop.
+    assert.equal(html.split("Julehilsen").length - 1, 2);
+    assert.equal(els["#forside-ticker-label"].textContent, "Aula");
+    // Fødselsdagspanelets boks er helt tom og skjult.
+    assert.equal(els["#forside-hints"].hidden, true);
+    assert.equal(els["#forside-hints"].innerHTML, "");
+  });
+  assert.ok(elementer);
+});
+
+tjek("tickeren hedder Husk, naar linjerne ikke alle er fra Aula", () => {
+  medTickerElementer((els) => {
+    renderForsideHints([{ text: "Husk gymnastiktøj", local_time: "10:00", source_kind: "calendar" }]);
+    assert.equal(els["#forside-ticker-label"].textContent, "Husk");
+    assert.equal(els["#forside-ticker"].hidden, false);
+  });
+});
+
+tjek("tickeren er skjult uden linjer, og titler escapes", () => {
+  medTickerElementer((els) => {
+    renderForsideHints([]);
+    assert.equal(els["#forside-ticker"].hidden, true);
+    renderForsideHints([{ text: "<script>alert(1)</script>", local_time: "10:00", source_kind: "aula_post" }]);
+    const html = els["#forside-ticker-inner"].innerHTML;
+    assert.ok(!html.includes("<script>"));
+    assert.ok(html.includes("&lt;script&gt;"));
+  });
+});
+
 tjek("kildelisten følger den valgte kalendertype", () => {
   // Kalendertypen drives af value, listen skrives til innerHTML.
   const type = { value: "school" };

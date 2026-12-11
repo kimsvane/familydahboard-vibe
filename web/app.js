@@ -717,9 +717,66 @@ function renderForsideBirthday(birthdays) {
     <p class="fodselsdag__dage">${escapeHtml(days)}</p>`;
 }
 
-function renderForsideHints(hints = []) {
-  const target = $("#forside-hints");
+function renderForsideTicker(hints = []) {
+  const ticker = $("#forside-ticker");
+  const inner = $("#forside-ticker-inner");
+  if (!ticker || !inner) return;
   const liste = Array.isArray(hints) ? hints : [];
+  if (!liste.length) {
+    ticker.hidden = true;
+    inner.innerHTML = "";
+    return;
+  }
+  ticker.hidden = false;
+  const label = $("#forside-ticker-label");
+  if (label) {
+    label.textContent = liste.every((hint) => hint.source_kind === "aula_post") ? "Aula" : "Husk";
+  }
+  const items = liste.map((hint) => {
+    const tid = hint.all_day ? "Hele dagen" : hint.in_progress ? "igang" : hint.local_time || "";
+    return `${hint.text || ""}${tid ? ` · ${tid}` : ""}`;
+  });
+  const separator = `<span class="forside-ticker-sep" aria-hidden="true"></span>`;
+  const copy = `${items.map((text) => `<span class="forside-ticker-item">${escapeHtml(text)}</span>`).join(separator)}${separator}`;
+  // Samme indhold to gange, så animationen kan løbe i et loop uden hop:
+  // når den har rullet præcis én kopi, ser det ud som starten igen.
+  inner.innerHTML = `<div class="forside-ticker-copy">${copy}</div><div class="forside-ticker-copy" aria-hidden="true">${copy}</div>`;
+  if (inner.classList) inner.classList.remove("is-static");
+  // Hastigheden følger teksten, så både korte og lange linjer ruller
+  // i samme rolige tempo i stedet for at suse af sted.
+  const chars = items.join("").length;
+  inner.style.animationDuration = `${Math.min(90, Math.max(15, Math.round(chars * 0.22)))}s`;
+  // Hvis alt indholdet kan være der på én gang, skal det ikke rulle.
+  const track = ticker.querySelector ? ticker.querySelector(".forside-ticker-track") : null;
+  const firstCopy = inner.querySelector ? inner.querySelector(".forside-ticker-copy") : null;
+  const copyWidth = firstCopy?.getBoundingClientRect?.().width || 0;
+  const trackWidth = track?.getBoundingClientRect?.().width || 0;
+  if (copyWidth && trackWidth && copyWidth <= trackWidth && inner.classList) {
+    inner.classList.add("is-static");
+    // Den anden kopi bruges kun til rulningen. Uden rulning ville dens
+    // start stå og dublere sig selv i højre kant, så den fjernes.
+    const secondCopy = inner.querySelectorAll ? inner.querySelectorAll(".forside-ticker-copy")[1] : null;
+    if (secondCopy) secondCopy.remove();
+  }
+}
+
+function renderForsideHints(hints = []) {
+  const liste = Array.isArray(hints) ? hints : [];
+  // På det sekundære layout bor huskelinjerne ikke i det smalle
+  // fødselsdagspanel, hvor de vokser ud over kanten. De løber i stedet
+  // som en ticker i bunden, og panelet får lov at vise fødselsdagen.
+  if (forsideLayout() === "secondary") {
+    const target = $("#forside-hints");
+    if (target) {
+      target.hidden = true;
+      target.innerHTML = "";
+    }
+    renderForsideTicker(liste);
+    return;
+  }
+  const ticker = $("#forside-ticker");
+  if (ticker) ticker.hidden = true;
+  const target = $("#forside-hints");
   // Uden en aktiv huskelinje skal der ikke stå en tom boks med en
   // "Husk"-overskrift paa vaeggen. Skjult er renere end tomt.
   if (!liste.length) {

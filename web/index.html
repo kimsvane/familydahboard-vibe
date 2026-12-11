@@ -126,6 +126,13 @@
             <div class="forside-hints" id="forside-hints" hidden></div>
           </section>
         </div>
+
+        <div class="forside-ticker" id="forside-ticker" role="region" aria-label="Seneste beskeder og huskelinjer" hidden>
+          <span class="forside-ticker-label" id="forside-ticker-label">Husk</span>
+          <div class="forside-ticker-track">
+            <div class="forside-ticker-inner" id="forside-ticker-inner"></div>
+          </div>
+        </div>
       </section>
 
       <section id="view-today" class="view" data-view-panel="today">
@@ -483,7 +490,7 @@
                 <option value="primary">Primær — vejr, aftaler og fødselsdag</option>
                 <option value="secondary">Sekundær — samme, plus dagens gøremål der kan vinges af</option>
               </select>
-              <p class="muted small-copy">Sekundær viser gøremålene opdelt efter tidspunkt på dagen, så det aktuelle afsnit står fremst og skifter hen over dagen. På Gøremål-fanen ses altid alle gøremål.</p>
+              <p class="muted small-copy">Sekundær viser gøremålene opdelt efter tidspunkt på dagen, så det aktuelle afsnit står fremst og skifter hen over dagen, og Aula-beskeder og huskelinjer løber som en ticker i bunden i stedet for i fødselsdagspanelet. På Gøremål-fanen ses altid alle gøremål.</p>
               <label for="setting-weather-icon-set">Vejrikoner</label>
               <select id="setting-weather-icon-set" name="weather_icon_set">
                 <option value="meteocons">Meteocons (amCharts) – SVG</option>

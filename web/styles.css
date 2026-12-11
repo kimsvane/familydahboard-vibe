@@ -904,7 +904,7 @@ body.paa-forside .nav-button { min-height: 34px; font-size: 0.76rem; }
 .dagslinje__titel { overflow: hidden; font-size: var(--fs-mellem); font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
 .dagslinje__tag { padding: 2px 8px; border-radius: 999px; color: var(--green); background: var(--tag-bg); font-size: var(--fs-lille); font-weight: 850; text-transform: uppercase; }
 
-.forside-birthday { display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+.forside-birthday { display: flex; flex-direction: column; justify-content: safe center; min-height: 0; overflow: hidden; }
 /* Navnet er stadig fedt, men i samme stoerrelse som kalenderteksten
    (--fs-mellem). Det er personen, man skal kunne laese paa tvaers af
    rummet, men den behoever ikke fylde hele hoejden. */
@@ -1036,6 +1036,66 @@ body.paa-forside .nav-button { min-height: 34px; font-size: 0.76rem; }
   font-size: var(--fs-lille);
   font-weight: 600;
   line-height: 1.35;
+}
+
+/* Ticker i bunden af det sekundære layout. Aula-beskeder og huskelinjer
+   løber i én linje i stedet for at fylde fødselsdagspanelet. Den er bevidst
+   langsom, kan holdes i ro med markøren/fokus, og den ruller ikke, hvis
+   alt indholdet kan være på linjen på én gang. */
+.forside-ticker[hidden] { display: none; }
+.forside-ticker {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 1.4vw, 24px);
+  min-height: clamp(46px, 5.2vh, 64px);
+  padding: 6px clamp(12px, 1.3vw, 26px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+.forside-ticker-label {
+  flex: none;
+  color: var(--accent);
+  font-size: var(--fs-lille);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.forside-ticker-track {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent);
+}
+.forside-ticker-inner {
+  display: flex;
+  width: max-content;
+  animation: forside-ticker-scroll 30s linear infinite;
+  will-change: transform;
+}
+.forside-ticker-inner.is-static { animation: none; }
+.forside-ticker:hover .forside-ticker-inner,
+.forside-ticker:focus-within .forside-ticker-inner { animation-play-state: paused; }
+@keyframes forside-ticker-scroll { to { transform: translateX(-50%); } }
+.forside-ticker-copy { display: flex; align-items: center; flex: none; }
+.forside-ticker-item {
+  white-space: nowrap;
+  font-size: var(--fs-lille);
+  font-weight: 650;
+  line-height: 1.3;
+}
+.forside-ticker-sep {
+  flex: none;
+  width: clamp(5px, 0.45vw, 8px);
+  height: clamp(5px, 0.45vw, 8px);
+  margin: 0 clamp(14px, 1.3vw, 26px);
+  border-radius: 50%;
+  background: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .forside-ticker-inner { animation: none; }
 }
 
 /* I stående format ligger kalenderen og fødselsdagen under hinanden. */
