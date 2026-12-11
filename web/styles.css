@@ -938,6 +938,106 @@ body.paa-forside .nav-button { min-height: 34px; font-size: 0.76rem; }
 .forside-hint__tekst { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .forside-hint__hvornår { flex: none; color: var(--muted); font-size: var(--fs-lille); font-weight: 750; letter-spacing: 0.02em; white-space: nowrap; }
 
+/* Skjulte paneler må ikke tage plads, selvom panelet ellers er flex. */
+.forside-panel[hidden] { display: none; }
+
+/* Sekundært layout: samme vægskærm, men gøremålene får deres egen kolonne
+   mellem aftalerne og fødselsdagen. Det aktuelle tidsafsnit fylder panelet
+   og skifter hen over dagen; resten af dagen samles i én linje nederst. */
+.view[data-view-panel="forside"][data-forside-layout="secondary"] .forside-bottom {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.35fr) minmax(0, 1fr);
+}
+.forside-panel--chores { min-height: 0; }
+.forside-chores-head { display: flex; align-items: center; justify-content: space-between; gap: clamp(8px, 1vw, 20px); }
+.forside-chores-all {
+  flex: none;
+  min-height: 40px;
+  padding: 0 4px;
+  color: var(--accent);
+  background: transparent;
+  font-size: var(--fs-lille);
+  font-weight: 700;
+}
+.forside-chores-all:active { opacity: 0.75; }
+.forside-chores { display: flex; flex-direction: column; gap: clamp(10px, 1.6vh, 24px); min-height: 0; overflow: hidden; }
+.forside-chore-person-head {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 0.9vw, 16px);
+  font-size: calc(var(--fs-mellem) * 0.82);
+  line-height: 1.1;
+}
+.forside-chore-person-head strong { min-width: 0; overflow: hidden; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+.forside-chore-dot {
+  flex: none;
+  width: clamp(30px, 2.2vw, 46px);
+  height: clamp(30px, 2.2vw, 46px);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 32%;
+  color: #fff;
+  font-size: clamp(13px, 1vw, 20px);
+  font-weight: 700;
+}
+.forside-chore-dot .avatar-image { border-radius: 0; }
+.forside-chore-person-count { margin-left: auto; color: var(--faint); font-variant-numeric: tabular-nums; font-weight: 700; }
+.forside-chore-row {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1vw, 20px);
+  min-height: clamp(42px, 5.4vh, 66px);
+  padding: clamp(3px, 0.5vh, 8px) 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.forside-chore-person .forside-chore-row:last-child { border-bottom: 0; }
+.forside-chore-check {
+  flex: none;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1em;
+  height: 1em;
+  min-height: 1em;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0.08em solid var(--line-strong);
+  border-radius: 26%;
+  background: transparent;
+  font-size: clamp(30px, 2.4vw, 50px);
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+.forside-chore-check:hover { border-color: var(--accent); }
+.forside-chore-check:checked { border-color: var(--accent-strong); background: var(--accent-strong); }
+.forside-chore-check:checked::after {
+  content: "";
+  width: 0.32em;
+  height: 0.58em;
+  border: solid #fff;
+  border-width: 0 0.1em 0.1em 0;
+  transform: translateY(-8%) rotate(45deg);
+}
+.forside-chore-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: calc(var(--fs-mellem) * 0.92);
+  font-weight: 650;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.forside-chore-row.done .forside-chore-title { color: var(--faint); text-decoration: line-through; }
+.forside-chores-foot {
+  margin: auto 0 0;
+  color: var(--muted);
+  font-size: var(--fs-lille);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
 /* I stående format ligger kalenderen og fødselsdagen under hinanden. */
 /* På en telefon kan topbarens knapper ikke ligge ved siden af menuen.
    Derfor får menuen en fri række over sig i stedet for at blive skubbet
@@ -950,4 +1050,20 @@ body.paa-forside .nav-button { min-height: 34px; font-size: 0.76rem; }
   .forside-bottom { grid-template-columns: minmax(0, 1fr); }
   .forside-panel--birthday { flex: 1 1 auto; }
   .forside-hint { font-size: clamp(24px, 5.5vw, 44px); }
+  /* Stående skal de tre paneler også stå under hinanden i sekundært layout.
+     Tre paneler kan ikke være på én skærmhøjde i portræt, så forsiden får
+     lov at rulle i stedet for at klippe det sidste panel (og de sidste
+     gøremål) væk. I landskab – vægskærmens format – er den stadig fast. */
+  .view[data-view-panel="forside"][data-forside-layout="secondary"] {
+    height: auto;
+    min-height: var(--view-height, auto);
+  }
+  .view[data-view-panel="forside"][data-forside-layout="secondary"] .forside-bottom {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    flex: none;
+  }
+  .view[data-view-panel="forside"][data-forside-layout="secondary"] .forside-panel--chores { min-height: 0; }
+  .view[data-view-panel="forside"][data-forside-layout="secondary"] .forside-chores { overflow: visible; }
+  .view[data-view-panel="forside"][data-forside-layout="secondary"] .forside-chore-row { min-height: 44px; }
 }

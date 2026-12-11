@@ -111,6 +111,15 @@
             <div class="forside-events" id="forside-events"></div>
           </section>
 
+          <section class="panel forside-panel forside-panel--chores" id="forside-chores-panel" hidden>
+            <div class="forside-chores-head">
+              <h2 class="forside-label" id="forside-chores-title">Gøremål i dag</h2>
+              <button class="forside-chores-all" type="button" data-view-link="chores">Se alle</button>
+            </div>
+            <div class="forside-chores" id="forside-chores" aria-live="polite"></div>
+            <p class="forside-chores-foot" id="forside-chores-foot"></p>
+          </section>
+
           <section class="panel forside-panel forside-panel--birthday">
             <h2 class="forside-label">Næste fødselsdag</h2>
             <div class="forside-birthday" id="forside-birthday"></div>
@@ -469,6 +478,12 @@
                 <option value="dark">Mørkt hele tiden</option>
               </select>
               <div class="form-row"><div><label for="setting-theme-day">Dagtema fra kl.</label><input id="setting-theme-day" name="theme_day_start" type="time"></div><div><label for="setting-theme-night">Aftentema fra kl.</label><input id="setting-theme-night" name="theme_night_start" type="time"></div></div>
+              <label for="setting-forside-layout">Forside-layout</label>
+              <select id="setting-forside-layout" name="forside_layout">
+                <option value="primary">Primær — vejr, aftaler og fødselsdag</option>
+                <option value="secondary">Sekundær — samme, plus dagens gøremål der kan vinges af</option>
+              </select>
+              <p class="muted small-copy">Sekundær viser gøremålene opdelt efter tidspunkt på dagen, så det aktuelle afsnit står fremst og skifter hen over dagen. På Gøremål-fanen ses altid alle gøremål.</p>
               <label for="setting-weather-icon-set">Vejrikoner</label>
               <select id="setting-weather-icon-set" name="weather_icon_set">
                 <option value="meteocons">Meteocons (amCharts) – SVG</option>

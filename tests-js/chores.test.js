@@ -41,6 +41,10 @@ const felter = {
   "#chores-progress-label": lavElement(),
   "#chores-progress-bar": lavElement(),
   ".chores-progress-track": lavElement(),
+  "#forside-chores-panel": lavElement(),
+  "#forside-chores": lavElement(),
+  "#forside-chores-title": lavElement(),
+  "#forside-chores-foot": lavElement(),
 };
 const noopElement = lavElement();
 
@@ -83,7 +87,7 @@ context.globalThis = context;
 vm.createContext(context);
 vm.runInContext(source, context, { filename: "app.js" });
 
-const { renderChores, findChore } = context;
+const { renderChores, findChore, renderForsideChores } = context;
 const sætIState = (udtryk, værdi) => vm.runInContext(`${udtryk} = ${JSON.stringify(værdi)}`, context);
 
 function gøremål(id, title, period, done) {
@@ -200,6 +204,36 @@ tjek("findChore finder et gøremål på tværs af kolonner", () => {
   });
   assert.strictEqual(findChore(42).chore.title, "Rede seng");
   assert.strictEqual(findChore(999), null);
+});
+
+tjek("forsidens sekundære layout viser kun det aktuelle afsnit med store tjekbokse", () => {
+  sætIState("state.settings", { forside_layout: "secondary" });
+  sætIState("state.chores", {
+    date: "2026-12-11",
+    weekend: false,
+    columns: [{
+      member: { id: 1, name: "Emma" },
+      name: "Emma",
+      color: "#0a84ff",
+      avatar_url: null,
+      total: 2,
+      done: 1,
+      periods: [{ period: "afternoon", label: "Eftermiddag", chores: [gøremål(3, "Tømme taske", "afternoon", true), gøremål(4, "Rydde op i 20 min", "afternoon", false)] }],
+    }],
+  });
+  renderForsideChores();
+  assert.strictEqual(felter["#forside-chores-panel"].hidden, false);
+  const html = felter["#forside-chores"].innerHTML;
+  assert.ok(html.includes('data-forside-chore-check="3" checked'));
+  assert.ok(html.includes('data-forside-chore-check="4"'));
+  assert.ok(html.includes("Tømme taske"));
+  assert.ok(html.includes("Emma"));
+  assert.strictEqual(felter["#forside-chores-title"].textContent, "Gøremål · Eftermiddag");
+
+  // Det primære layout skjuler panelet helt.
+  sætIState("state.settings", { forside_layout: "primary" });
+  renderForsideChores();
+  assert.strictEqual(felter["#forside-chores-panel"].hidden, true);
 });
 
 if (fejlene.length) {

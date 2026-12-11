@@ -19,6 +19,10 @@ DEFAULT_SETTINGS = {
     "theme_day_start": "07:00",
     "theme_night_start": "20:00",
     "show_seconds": "true",
+    # Forside-layout. "primary" er den oprindelige vægskærm (vejr, aftaler
+    # og fødselsdag). "secondary" er den samme skærm plus dagens gøremål,
+    # så de kan vinges af direkte fra forsiden.
+    "forside_layout": "primary",
     "calendar_refresh_minutes": "15",
     "weather_enabled": "true",
     "reminders_enabled": "false",

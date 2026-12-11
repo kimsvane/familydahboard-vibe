@@ -104,7 +104,8 @@ vm.runInContext(source, context, { filename: "app.js" });
 const { familyEventsInNext24h, weatherGlyph, toDisplayTemperature, themeForNow, clockMinutes,
   renderForsideHints, renderReminderSourceOptions, reminderSourceLabel, reminderMatchLabel,
   genindlaesAlt, handleDetections, pollCameras, renderForsideBirthday, fejltekst,
-  renderForsideEvents, dagslinjeDagSkala, dismissDetectPopup } = context;
+  renderForsideEvents, dagslinjeDagSkala, dismissDetectPopup,
+  forsideLayout, chorePeriodForTime, forsideChoreModel } = context;
 
 let bestævrelser = 0;
 // Enkelte tjek er asynkrone, så de skal vente. De køres i rækkefølge og
@@ -771,6 +772,97 @@ tjek("valideringsfejl bliver læselig tekst, ikke [object Object]", () => {
   assert.equal(fejltekst(undefined), "Noget gik galt");
   assert.equal(fejltekst([]), "Noget gik galt");
   assert.ok(!fejltekst({ fejl: 1 }).includes("[object Object]"), "et objekt må heller ikke blive [object Object]");
+});
+
+tjek("forsideLayout er primaer som standard og kun sekundaer ved klart valg", () => {
+  assert.equal(forsideLayout({}), "primary");
+  assert.equal(forsideLayout(null), "primary");
+  assert.equal(forsideLayout({ forside_layout: "primary" }), "primary");
+  assert.equal(forsideLayout({ forside_layout: "secondary" }), "secondary");
+  assert.equal(forsideLayout({ forside_layout: "noget-andet" }), "primary");
+});
+
+tjek("chorePeriodForTime foelger klokken hen over dagen", () => {
+  const klokken = (time) => new Date(2026, 11, 11, time, 0, 0);
+  assert.equal(chorePeriodForTime(klokken(0)), "morning");
+  assert.equal(chorePeriodForTime(klokken(7)), "morning");
+  assert.equal(chorePeriodForTime(klokken(12)), "afternoon");
+  assert.equal(chorePeriodForTime(klokken(17)), "afternoon");
+  assert.equal(chorePeriodForTime(klokken(18)), "evening");
+  assert.equal(chorePeriodForTime(klokken(23)), "evening");
+  // I weekenden gaelder weekend-afsnittet hele dagen.
+  assert.equal(chorePeriodForTime(klokken(9), true), "weekend");
+  assert.equal(chorePeriodForTime(klokken(20), true), "weekend");
+});
+
+const gøremålsPayload = (perioder) => ({
+  date: "2026-12-11",
+  weekend: false,
+  columns: [
+    {
+      name: "Emma",
+      color: "#0a84ff",
+      total: perioder.reduce((sum, [, chores]) => sum + chores.length, 0),
+      done: perioder.reduce((sum, [, chores]) => sum + chores.filter((c) => c.done).length, 0),
+      periods: perioder.map(([period, chores]) => ({
+        period,
+        label: { morning: "Morgen", afternoon: "Eftermiddag", evening: "Aften", weekend: "Weekend" }[period],
+        chores,
+      })),
+    },
+  ],
+});
+const opgave = (id, done = false) => ({ id, title: `Opgave ${id}`, period: "morning", done });
+
+tjek("forsideChoreModel viser det aktuelle afsnit med personer og fremdrift", () => {
+  const payload = gøremålsPayload([
+    ["morning", [opgave(1, true), opgave(2)]],
+    ["afternoon", [opgave(3)]],
+  ]);
+  const model = forsideChoreModel(payload, new Date(2026, 11, 11, 8, 0, 0));
+  assert.equal(model.period, "morning");
+  assert.equal(model.label, "Morgen");
+  assert.equal(model.total, 2);
+  assert.equal(model.done, 1);
+  assert.equal(model.complete, false);
+  assert.equal(model.columns.length, 1);
+  assert.equal(model.columns[0].name, "Emma");
+  assert.deepEqual(model.others.map((o) => o.period), ["afternoon"]);
+});
+
+tjek("forsideChoreModel springer et tomt afsnit over til det naeste med opgaver", () => {
+  // Klokken er 20 (aften), men der er ingen aftengøremål. Panelet skal
+  // vise eftermiddagen, ikke stå tomt.
+  const payload = gøremålsPayload([["afternoon", [opgave(5)]]]);
+  const model = forsideChoreModel(payload, new Date(2026, 11, 11, 20, 0, 0));
+  assert.equal(model.period, "afternoon");
+  assert.equal(model.total, 1);
+});
+
+tjek("forsideChoreModel viser weekend-afsnittet i weekenden", () => {
+  const payload = gøremålsPayload([
+    ["morning", [opgave(1)]],
+    ["weekend", [opgave(9), opgave(10, true)]],
+  ]);
+  payload.weekend = true;
+  const model = forsideChoreModel(payload, new Date(2026, 11, 12, 10, 0, 0));
+  assert.equal(model.period, "weekend");
+  assert.equal(model.label, "Weekend");
+  assert.equal(model.total, 2);
+  assert.equal(model.done, 1);
+  assert.deepEqual(model.others.map((o) => o.period), ["morning"]);
+});
+
+tjek("forsideChoreModel er tom uden gøremål og markerer færdige afsnit", () => {
+  const tom = forsideChoreModel({ date: "2026-12-11", weekend: false, columns: [] }, new Date(2026, 11, 11, 8));
+  assert.equal(tom.grandTotal, 0);
+  assert.equal(tom.columns.length, 0);
+  const faerdig = forsideChoreModel(
+    gøremålsPayload([["morning", [opgave(1, true)]]]),
+    new Date(2026, 11, 11, 8, 0, 0),
+  );
+  assert.equal(faerdig.complete, true);
+  assert.equal(forsideChoreModel(null), null);
 });
 
 afslut("tjek gennemforsidens logik, alle bestaaet.");

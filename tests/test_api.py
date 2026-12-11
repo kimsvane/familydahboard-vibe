@@ -272,6 +272,43 @@ def test_theme_settings_round_trip_and_validation(tmp_path):
         main.synchronizer.database = old_synchronizer_database
 
 
+def test_forside_layout_setting_defaults_to_primary_and_validates(tmp_path):
+    old_database = main.database
+    old_synchronizer_database = main.synchronizer.database
+    database = Database(tmp_path / "forside-layout.db")
+    main.database = database
+    main.synchronizer.database = database
+    try:
+        # En ny database skal starte paa det primaere layout, saa
+        # vaegskaermen ser ud som den plejer, indtil nogen vaelger andet.
+        assert database.get_settings()["forside_layout"] == "primary"
+        with TestClient(main.app) as client:
+            assert client.post("/api/auth/login", json={"password": "family"}).status_code == 200
+            csrf = client.cookies.get("fd_csrf")
+            headers = {"X-FD-CSRF": csrf}
+            assert (
+                client.patch(
+                    "/api/settings",
+                    json={"forside_layout": "secondary"},
+                    headers=headers,
+                ).status_code
+                == 200
+            )
+            summary = client.get("/api/dashboard/summary").json()
+            assert summary["settings"]["forside_layout"] == "secondary"
+            # Kun de to layouts slipper igennem.
+            assert (
+                client.patch(
+                    "/api/settings", json={"forside_layout": "tredje"}, headers=headers
+                ).status_code
+                == 422
+            )
+            assert client.get("/api/dashboard/summary").json()["settings"]["forside_layout"] == "secondary"
+    finally:
+        main.database = old_database
+        main.synchronizer.database = old_synchronizer_database
+
+
 def test_calendar_kinds_are_filtered(tmp_path):
     old_database = main.database
     old_synchronizer_database = main.synchronizer.database

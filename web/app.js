@@ -377,6 +377,13 @@ function renderSummary() {
   renderTodaySchoolEvents(todaySchoolEvents);
   renderBirthdayPreview(summary.birthdays || []);
   renderForside(summary);
+  // Det sekundære layout viser dagens gøremål på forsiden. De hentes
+  // stille med, når forsiden vises (eller ved en ny dag), så afsnittet
+  // kan skifte hen over dagen uden at skærmen skal genindlæses.
+  const dayChanged = !state.chores || state.chores.date !== localDateKey(new Date());
+  if (forsideLayout(settings) === "secondary" && (state.activeView === "forside" || dayChanged)) {
+    loadChores(true);
+  }
   renderMembers(summary.members || []);
   renderChecklist(summary.checklist || []);
   renderBirthdayGrid(summary.birthdays || []);
@@ -736,6 +743,7 @@ function renderForside(summary) {
   renderForsideEvents(familyEventsInNext24h(summary?.events || []));
   renderForsideBirthday(summary?.birthdays || []);
   renderForsideHints(summary?.event_hints || []);
+  renderForsideChores();
 }
 
 
@@ -809,6 +817,154 @@ function choreDateLabel(value) {
   const parsed = parseDateKey(value);
   const label = formatDate(parsed, { weekday: "long", day: "numeric", month: "long" });
   return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+/* ---- Forsidens sekundære layout ----
+   Det sekundære layout er forsiden som den plejer, plus dagens gøremål.
+   Kun det afsnit der hører til tidspunktet på dagen fylder panelet, så
+   skærmen skifter fra morgen- til eftermiddags- og aftengøremål af sig
+   selv. Gøremål-fanen viser altid alle afsnit og alle personer. */
+
+function forsideLayout(settings = state.settings) {
+  return settings?.forside_layout === "secondary" ? "secondary" : "primary";
+}
+
+const CHORE_PERIOD_ORDER = ["morning", "afternoon", "evening", "weekend"];
+const CHORE_PERIOD_LABELS = {
+  morning: "Morgen",
+  afternoon: "Eftermiddag",
+  evening: "Aften",
+  weekend: "Weekend",
+};
+
+function chorePeriodForTime(value = new Date(), weekend = false) {
+  if (weekend) return "weekend";
+  const hour = value instanceof Date ? value.getHours() : Number(value) || 0;
+  if (hour < 12) return "morning";
+  if (hour < 18) return "afternoon";
+  return "evening";
+}
+
+function forsideChoreModel(payload, now = new Date()) {
+  if (!payload) return null;
+  const weekend = typeof payload.weekend === "boolean"
+    ? payload.weekend
+    : now.getDay() === 0 || now.getDay() === 6;
+  const preferred = chorePeriodForTime(now, weekend);
+  const byPeriod = new Map();
+  for (const column of payload.columns || []) {
+    for (const period of column.periods || []) {
+      const entry = byPeriod.get(period.period) || {
+        period: period.period,
+        label: period.label || CHORE_PERIOD_LABELS[period.period] || period.period,
+        total: 0,
+        done: 0,
+      };
+      entry.total += period.chores?.length || 0;
+      entry.done += (period.chores || []).filter((chore) => chore.done).length;
+      byPeriod.set(period.period, entry);
+    }
+  }
+  const grandTotal = (payload.columns || []).reduce((sum, column) => sum + (column.total || 0), 0);
+  const grandDone = (payload.columns || []).reduce((sum, column) => sum + (column.done || 0), 0);
+  const base = {
+    period: preferred,
+    label: CHORE_PERIOD_LABELS[preferred],
+    total: 0,
+    done: 0,
+    complete: false,
+    columns: [],
+    others: [],
+    grandTotal,
+    grandDone,
+  };
+  if (!grandTotal) return base;
+  // Det aktuelle afsnit først, derefter resten af dagen i rækkefølge (med
+  // omvikling), så et tomt afsnit aldrig giver et tomt panel, mens der
+  // stadig er ubrugte gøremål senere i dag.
+  const start = Math.max(0, CHORE_PERIOD_ORDER.indexOf(preferred));
+  const order = CHORE_PERIOD_ORDER.map((_, index) => CHORE_PERIOD_ORDER[(start + index) % CHORE_PERIOD_ORDER.length]);
+  const chosen = order.find((key) => {
+    const entry = byPeriod.get(key);
+    return entry && entry.total > entry.done;
+  }) || order.find((key) => byPeriod.get(key)?.total > 0) || preferred;
+  const chosenEntry = byPeriod.get(chosen);
+  const columns = (payload.columns || []).flatMap((column) => {
+    const period = (column.periods || []).find((item) => item.period === chosen);
+    if (!period?.chores?.length) return [];
+    return [{
+      name: column.name,
+      color: column.color,
+      avatar_url: column.avatar_url,
+      chores: period.chores,
+    }];
+  });
+  return {
+    ...base,
+    period: chosen,
+    label: chosenEntry?.label || CHORE_PERIOD_LABELS[chosen] || chosen,
+    total: chosenEntry?.total || 0,
+    done: chosenEntry?.done || 0,
+    complete: Boolean(chosenEntry && chosenEntry.total > 0 && chosenEntry.done === chosenEntry.total),
+    columns,
+    others: CHORE_PERIOD_ORDER
+      .filter((key) => key !== chosen && byPeriod.get(key)?.total > 0)
+      .map((key) => ({ ...byPeriod.get(key) })),
+  };
+}
+
+function renderForsideChores() {
+  const panel = $("#forside-chores-panel");
+  const layout = forsideLayout();
+  const view = document.querySelector('[data-view-panel="forside"]');
+  if (view?.dataset) view.dataset.forsideLayout = layout;
+  if (!panel) return;
+  panel.hidden = layout !== "secondary";
+  if (layout !== "secondary") return;
+  const target = $("#forside-chores");
+  if (!target) return;
+  const title = $("#forside-chores-title");
+  const foot = $("#forside-chores-foot");
+  const payload = state.chores;
+  if (!payload) {
+    if (title) title.textContent = "Gøremål i dag";
+    target.innerHTML = `<p class="forside-empty">Henter dagens gøremål…</p>`;
+    if (foot) foot.textContent = "";
+    return;
+  }
+  const model = forsideChoreModel(payload);
+  if (!model || !model.grandTotal) {
+    if (title) title.textContent = "Gøremål i dag";
+    target.innerHTML = `<p class="forside-empty">Ingen gøremål endnu</p>`;
+    if (foot) foot.textContent = "Opret dem på Gøremål-fanen";
+    return;
+  }
+  if (title) title.textContent = `Gøremål · ${model.label}`;
+  target.innerHTML = model.columns.map((column) => {
+    const done = column.chores.filter((chore) => chore.done).length;
+    const avatar = column.avatar_url
+      ? `<img class="avatar-image" src="${escapeHtml(column.avatar_url)}" alt="">`
+      : escapeHtml(initials(column.name));
+    const rows = column.chores.map((chore) => `
+      <label class="forside-chore-row${chore.done ? " done" : ""}">
+        <input class="forside-chore-check" type="checkbox" data-forside-chore-check="${chore.id}" ${chore.done ? "checked" : ""} aria-label="${escapeHtml(chore.title)}">
+        <span class="forside-chore-title">${escapeHtml(chore.title)}</span>
+      </label>`).join("");
+    return `<div class="forside-chore-person">
+      <div class="forside-chore-person-head">
+        <span class="forside-chore-dot" style="background:${escapeHtml(column.color || "#8e8e93")}">${avatar}</span>
+        <strong>${escapeHtml(column.name)}</strong>
+        <span class="forside-chore-person-count">${done}/${column.chores.length}</span>
+      </div>
+      ${rows}
+    </div>`;
+  }).join("");
+  if (foot) {
+    const parts = [];
+    if (model.complete) parts.push(`${model.label} er klaret`);
+    for (const other of model.others) parts.push(`${other.label} ${other.done}/${other.total}`);
+    foot.textContent = parts.join(" · ");
+  }
 }
 
 function renderChores() {
@@ -886,10 +1042,16 @@ async function loadChores(silent = false) {
   try {
     state.chores = await api("/api/chores");
     renderChores();
+    renderForsideChores();
   } catch (error) {
     const grid = $("#chores-grid");
     if (grid) {
       grid.innerHTML = `<div class="empty-state chores-empty"><strong>Kunne ikke hente gøremålene.</strong><span>${escapeHtml(error.message)}</span><button class="button secondary" data-reload-chores type="button">Prøv igen</button></div>`;
+    }
+    if (state.chores) renderForsideChores();
+    else if (forsideLayout() === "secondary") {
+      const target = $("#forside-chores");
+      if (target) target.innerHTML = `<p class="forside-empty">Kunne ikke hente gøremålene</p>`;
     }
     if (!silent) showToast(error.message, true);
   }
@@ -972,6 +1134,7 @@ async function toggleChoreCheck(id, done) {
   found.chore.done = done;
   found.column.done = Math.max(0, found.column.done + (done ? 1 : -1));
   renderChores();
+  renderForsideChores();
   try {
     await api(`/api/chores/${id}/check`, { method: "PUT", body: { done } });
   } catch (error) {
@@ -1481,6 +1644,7 @@ function renderSettings(summary) {
   $("#setting-theme").value = ["light", "dark"].includes(settings.theme) ? settings.theme : "auto";
   $("#setting-theme-day").value = settings.theme_day_start || "07:00";
   $("#setting-theme-night").value = settings.theme_night_start || "20:00";
+  if ($("#setting-forside-layout")) $("#setting-forside-layout").value = forsideLayout(settings);
   if ($("#setting-weather-icon-set")) {
     const weatherSet = settings.weather_icon_set || "meteocons";
     if (["meteocons", "erikflowers", "weathericons"].includes(weatherSet)) {
@@ -2509,6 +2673,7 @@ function showView(view) {
   if (target === "chores") loadChores();
   if (target === "cameras") loadCameras(true);
   if (target === "sonos") loadSonos();
+  if (target === "forside" && forsideLayout() === "secondary") loadChores(true);
   if (target === "forside") fitForsideHoursIcons($("#forside-hours"));
   // Huskelinjerne laes ved hvert besog i indstillingerne, saa en regel
   // tilfojet i en anden fane eller et kaldt reload ikke viser en gammel
@@ -3062,6 +3227,10 @@ function bindEvents() {
   $("#chore-reset").addEventListener("click", resetChores);
   $("#chores-grid").addEventListener("change", (event) => {
     const id = event.target.dataset.choreCheck;
+    if (id) toggleChoreCheck(id, event.target.checked);
+  });
+  $("#forside-chores").addEventListener("change", (event) => {
+    const id = event.target.dataset.forsideChoreCheck;
     if (id) toggleChoreCheck(id, event.target.checked);
   });
   bindSonosEvents();
