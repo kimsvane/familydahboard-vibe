@@ -1,4 +1,8 @@
-FROM python:3.12-slim
+# Spejlet mirror.gcr.io er Docker Hubs officielle Google-spejl til de
+# officielle images. Det bruges, fordi auth.docker.io gentagne gange har
+# svaret 500/504 til GitHubs runners, så buildet fejlede ved at hente
+# python-imaget – ikke på grund af koden.
+FROM mirror.gcr.io/library/python:3.12-slim
 
 # Byg-identifikation. Sæt med:
 #   docker build --build-arg FAMILY_DASHBOARD_BUILD="$(git rev-parse --short HEAD)" ...
