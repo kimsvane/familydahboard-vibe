@@ -22,6 +22,9 @@
   <title>Familiedashboard</title>
 </head>
 <body>
+  <!-- Sæson-dekoration (ren CSS/SVG, fyldes af app.js efter valg i
+       Indstillinger). Den ligger over skærmen kant og fanger aldrig klik. -->
+  <div id="season-decor" aria-hidden="true" hidden></div>
   <section id="login-screen" class="login-screen" aria-labelledby="login-title">
     <div class="login-card">
       <div class="brand-mark">FD</div>
@@ -469,6 +472,22 @@
       <section id="view-settings" class="view" data-view-panel="settings">
         <div class="section-heading"><div><p class="eyebrow">Tilpas familiens rum</p><h1>Indstillinger</h1></div></div>
         <div class="settings-grid">
+          <article class="panel settings-card">
+            <div class="panel-heading"><div><p class="eyebrow">Design</p><h2>Sæson-tema</h2></div></div>
+            <form id="season-theme-form" class="stack-form">
+              <label for="setting-season-theme">Årstid</label>
+              <select id="setting-season-theme" name="season_theme">
+                <option value="none">Ingen — rent dashboard som altid</option>
+                <option value="jul">Jul — lyskæder, stille sne og grantræer</option>
+                <option value="halloween">Halloween — græskar og flagrende guirlande</option>
+                <option value="foraar">Forår — blomstrende guirlande og blomster</option>
+                <option value="efteraar">Efterår — blade i guirlande og ved bunden</option>
+                <option value="sommer">Sommer — vimpelguirlande og solsikker</option>
+              </select>
+              <p class="muted small-copy">Dekorationerne tegnes i ren CSS og SVG uden scripts, der kører løbende. Sneen bevæger sig kun med én langsom, hardware-accelereret rulning, så skærmen ikke bruger ekstra strøm og ikke bliver varm af temaet. Valget vises med det samme her og gemmes på serveren.</p>
+              <button class="button primary" type="submit">Gem sæson-tema</button>
+            </form>
+          </article>
           <article class="panel settings-card">
             <div class="panel-heading"><div><p class="eyebrow">Profil</p><h2>Dashboard</h2></div></div>
             <form id="settings-form" class="stack-form">

@@ -341,6 +341,110 @@ function applyTheme(settings) {
   return tema;
 }
 
+
+/* ---- Sæson-tema ----
+   Ren CSS/SVG-dekoration uden scripts, der kører. Det eneste der bevæger
+   sig, er sneen i jul, og det sker med én langsom transform-animation
+   (hardware-accelereret), så temaet ikke bruger ekstra CPU eller varme.
+   Guirlanden hænger langs den øverste kant, jord-motiverne (træer,
+   græskar …) står kun i hjørnerne på forsiden, og intet fanger klik. */
+
+const SEASON_THEMES = ["jul", "halloween", "foraar", "efteraar", "sommer"];
+
+function seasonTheme(settings = state.settings) {
+  return SEASON_THEMES.includes(settings?.season_theme) ? settings.season_theme : "none";
+}
+
+function seasonLeaf(x, y, rotation, scale, color) {
+  return `<path d="M0 -9 C6 -3 7 4 0 10 C-7 4 -6 -3 0 -9Z" fill="${color}" transform="translate(${x} ${y}) rotate(${rotation}) scale(${scale})"/>`;
+}
+
+function seasonGarlandMotif(kind, x, y, color, index) {
+  if (kind === "jul") {
+    return `<circle cx="${x}" cy="${y + 12}" r="10" fill="${color}" opacity="0.16"/><line x1="${x}" y1="${y}" x2="${x}" y2="${y + 6}" stroke="#6d7268" stroke-width="1.6"/><circle cx="${x}" cy="${y + 13}" r="5" fill="${color}"/>`;
+  }
+  if (kind === "halloween") {
+    if (index % 4 === 3) {
+      return `<path d="M-11 0 C-7 -6 -2 -5 0 -1 C2 -5 7 -6 11 0 C7 2 3 2 0 1 C-3 2 -7 2 -11 0Z" fill="#8d81a8" transform="translate(${x} ${y + 8})"/>`;
+    }
+    return `<ellipse cx="${x}" cy="${y + 9}" rx="9" ry="7.5" fill="${color}"/><path d="M${x} ${y + 2} q1 -4 4 -5" fill="none" stroke="#7fa05c" stroke-width="2" stroke-linecap="round"/><path d="M${x - 3} ${y + 3} q-2 6 0 12 M${x + 3} ${y + 3} q2 6 0 12" fill="none" stroke="rgba(90,40,0,0.35)" stroke-width="1.4"/>`;
+  }
+  if (kind === "foraar") {
+    return `<circle cx="${x - 4}" cy="${y + 5}" r="4.6" fill="${color}"/><circle cx="${x + 4}" cy="${y + 5}" r="4.6" fill="${color}"/><circle cx="${x}" cy="${y + 1}" r="4.6" fill="${color}"/><circle cx="${x}" cy="${y + 5}" r="1.9" fill="#e9c46a"/>`;
+  }
+  if (kind === "efteraar") {
+    return seasonLeaf(x, y + 8, (index * 47) % 70 - 35, 1, color);
+  }
+  return `<polygon points="${x - 8},${y + 1} ${x + 8},${y + 1} ${x},${y + 17}" fill="${color}"/>`;
+}
+
+function seasonGarland(kind) {
+  const palettes = {
+    jul: ["#e0a83e", "#c9605a", "#7fae7f", "#7d9fc4"],
+    halloween: ["#cf7a32", "#bd6a2a", "#dc8a42"],
+    foraar: ["#e8a7b8", "#f2c4ce", "#e58aa5"],
+    efteraar: ["#c97b43", "#b45a32", "#d9a441", "#96613c"],
+    sommer: ["#dfa05f", "#87b06a", "#7fb3c0", "#e5cf7d"],
+  };
+  const wires = { jul: "#5b6b52", halloween: "#6a5f78", foraar: "#8a7a68", efteraar: "#7a6248", sommer: "#9a8f78" };
+  const palette = palettes[kind] || palettes.jul;
+  const motifs = [];
+  for (let i = 0; i < 22; i += 1) {
+    const x = Math.round((i + 0.5) * (1440 / 22));
+    const y = Math.round(4 + 26 * Math.sin(Math.PI * (x % 720) / 720));
+    motifs.push(seasonGarlandMotif(kind, x, y, palette[i % palette.length], i));
+  }
+  return `<svg class="season-garland" viewBox="0 0 1440 72" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><path d="M-10 4 C240 40 480 40 720 4 C960 40 1200 40 1450 4" fill="none" stroke="${wires[kind] || wires.jul}" stroke-width="2" opacity="0.55"/>${motifs.join("")}</svg>`;
+}
+
+function seasonSunflower(cx, cy, scale) {
+  const petals = [];
+  for (let i = 0; i < 8; i += 1) {
+    petals.push(`<ellipse cx="0" cy="-16" rx="6" ry="13" fill="#e9c46a" transform="rotate(${i * 45})"/>`);
+  }
+  return `<g transform="translate(${cx} ${cy}) scale(${scale})">${petals.join("")}<circle r="10" fill="#7a5138"/><circle r="5.5" fill="#5d3d29"/></g>`;
+}
+
+function seasonGround(kind) {
+  let art = "";
+  if (kind === "jul") {
+    art = `<svg viewBox="0 0 120 160" aria-hidden="true"><circle cx="60" cy="11" r="10" fill="#e8c85a" opacity="0.25"/><circle cx="60" cy="11" r="5" fill="#e8c85a"/><rect x="54" y="132" width="12" height="20" rx="3" fill="#7a5138"/><polygon points="60,14 92,64 28,64" fill="#39684a"/><polygon points="60,46 100,100 20,100" fill="#2f5d3e"/><polygon points="60,80 106,138 14,138" fill="#264d34"/><ellipse cx="44" cy="62" rx="10" ry="3" fill="#ffffff" opacity="0.5"/><ellipse cx="80" cy="98" rx="11" ry="3" fill="#ffffff" opacity="0.45"/><circle cx="40" cy="90" r="4" fill="#e0a83e"/><circle cx="78" cy="98" r="4" fill="#c9605a"/><circle cx="58" cy="118" r="4" fill="#7d9fc4"/><circle cx="84" cy="124" r="4" fill="#e0a83e"/><circle cx="44" cy="126" r="4" fill="#c9605a"/></svg>`;
+  } else if (kind === "halloween") {
+    art = `<svg viewBox="0 0 170 120" aria-hidden="true"><path d="M88 42 q4 -14 15 -17" fill="none" stroke="#6b8f4e" stroke-width="8" stroke-linecap="round"/><ellipse cx="86" cy="80" rx="52" ry="40" fill="#cf7a32"/><path d="M86 42 C70 58 70 102 86 118 M86 42 C102 58 102 102 86 118" fill="none" stroke="rgba(90,40,0,0.35)" stroke-width="4"/><ellipse cx="30" cy="95" rx="26" ry="20" fill="#bd6a2a"/><path d="M30 77 C22 88 22 102 30 113" fill="none" stroke="rgba(90,40,0,0.35)" stroke-width="3"/><ellipse cx="142" cy="99" rx="20" ry="16" fill="#dc8a42"/><circle cx="78" cy="72" r="5" fill="#3a2b20"/><circle cx="96" cy="72" r="5" fill="#3a2b20"/></svg>`;
+  } else if (kind === "foraar") {
+    art = `<svg viewBox="0 0 170 130" aria-hidden="true"><path d="M42 128 C40 100 44 70 42 52 M86 128 C86 96 84 62 86 34 M126 128 C128 104 122 78 126 62" fill="none" stroke="#5f7f4a" stroke-width="4" stroke-linecap="round"/><ellipse cx="58" cy="102" rx="14" ry="6" fill="#6d9153" transform="rotate(-28 58 102)"/><ellipse cx="112" cy="96" rx="14" ry="6" fill="#6d9153" transform="rotate(24 112 96)"/><circle cx="34" cy="46" r="10" fill="#e8a7b8"/><circle cx="50" cy="46" r="10" fill="#e8a7b8"/><circle cx="42" cy="38" r="10" fill="#f2c4ce"/><circle cx="42" cy="46" r="5" fill="#e9c46a"/><circle cx="86" cy="28" r="11" fill="#e58aa5"/><circle cx="74" cy="36" r="10" fill="#f2c4ce"/><circle cx="98" cy="36" r="10" fill="#f2c4ce"/><circle cx="86" cy="34" r="5.5" fill="#e9c46a"/><circle cx="118" cy="56" r="9" fill="#e8a7b8"/><circle cx="134" cy="56" r="9" fill="#e8a7b8"/><circle cx="126" cy="49" r="9" fill="#f2c4ce"/><circle cx="126" cy="56" r="4.5" fill="#e9c46a"/><path d="M14 130 q4 -18 10 -22 M160 130 q-4 -18 -10 -22" fill="none" stroke="#5f7f4a" stroke-width="3.5" stroke-linecap="round"/></svg>`;
+  } else if (kind === "efteraar") {
+    const leaves = [
+      [28, 104, -24, 2.6, "#c97b43"], [66, 112, 18, 3, "#b45a32"], [104, 106, -8, 2.4, "#d9a441"],
+      [138, 112, 32, 2.8, "#96613c"], [48, 92, 44, 2, "#d9a441"], [120, 92, -38, 2.1, "#c97b43"],
+    ];
+    art = `<svg viewBox="0 0 170 130" aria-hidden="true">${leaves.map(([x, y, r, sc, c]) => seasonLeaf(x, y, r, sc, c)).join("")}</svg>`;
+  } else if (kind === "sommer") {
+    art = `<svg viewBox="0 0 170 160" aria-hidden="true"><path d="M52 158 C50 124 56 96 50 64 M118 158 C120 130 112 108 118 82" fill="none" stroke="#5f7f4a" stroke-width="5" stroke-linecap="round"/><ellipse cx="70" cy="118" rx="18" ry="8" fill="#6d9153" transform="rotate(-26 70 118)"/><ellipse cx="102" cy="128" rx="16" ry="7" fill="#6d9153" transform="rotate(22 102 128)"/>${seasonSunflower(50, 48, 1.15)}${seasonSunflower(120, 66, 0.8)}</svg>`;
+  }
+  if (!art) return "";
+  return `<span class="season-ground season-ground--left">${art}</span><span class="season-ground season-ground--right">${art}</span>`;
+}
+
+function renderSeasonDecor(season) {
+  const root = $("#season-decor");
+  if (!root) return;
+  if (!season || season === "none") {
+    root.hidden = true;
+    root.innerHTML = "";
+    return;
+  }
+  root.hidden = false;
+  root.innerHTML = `${seasonGarland(season)}${season === "jul" ? `<div class="season-snow"></div>` : ""}${seasonGround(season)}`;
+}
+
+function applySeasonTheme(settings = state.settings) {
+  const season = seasonTheme(settings);
+  document.documentElement.dataset.season = season;
+  renderSeasonDecor(season);
+  return season;
+}
+
 /// Watches the clock so an automatic switch happens without a reload.
 function watchTheme() {
   if (state.themeTimer) clearInterval(state.themeTimer);
@@ -357,6 +461,7 @@ function renderSummary() {
   const settings = summary.settings || {};
   state.settings = settings;
   applyTheme(settings);
+  applySeasonTheme(settings);
   const displayName = settings.display_name || "Familiedashboard";
   $("#brand-title").textContent = displayName;
   $("#brand-subtitle").textContent = settings.location_name || "Din families hjem";
@@ -1702,6 +1807,7 @@ function renderSettings(summary) {
   $("#setting-theme-day").value = settings.theme_day_start || "07:00";
   $("#setting-theme-night").value = settings.theme_night_start || "20:00";
   if ($("#setting-forside-layout")) $("#setting-forside-layout").value = forsideLayout(settings);
+  if ($("#setting-season-theme")) $("#setting-season-theme").value = seasonTheme(settings);
   if ($("#setting-weather-icon-set")) {
     const weatherSet = settings.weather_icon_set || "meteocons";
     if (["meteocons", "erikflowers", "weathericons"].includes(weatherSet)) {
@@ -3515,6 +3621,24 @@ function bindEvents() {
     const id = event.target.dataset.checkId;
     if (!id) return;
     try { await api(`/api/checklist/${id}`, { method: "PATCH", body: { done: event.target.checked } }); await loadSummary(true); } catch (error) { showToast(error.message, true); }
+  });
+  $("#season-theme-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const season = $("#setting-season-theme").value;
+    try {
+      await api("/api/settings", { method: "PATCH", body: { season_theme: season } });
+      state.settings = { ...(state.settings || {}), season_theme: season };
+      applySeasonTheme(state.settings);
+      showToast("Sæson-tema gemt");
+    } catch (error) {
+      applySeasonTheme(state.settings);
+      showToast(error.message, true);
+    }
+  });
+  // Det valgte tema vises med det samme i forhåndsvisning. Gemmes der
+  // ikke, er det gemte tema tilbage ved næste indlæsning af summary.
+  $("#setting-season-theme").addEventListener("change", (event) => {
+    applySeasonTheme({ season_theme: event.target.value });
   });
   $("#settings-form").addEventListener("submit", async (event) => {
     event.preventDefault();

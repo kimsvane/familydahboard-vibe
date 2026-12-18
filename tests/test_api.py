@@ -309,6 +309,42 @@ def test_forside_layout_setting_defaults_to_primary_and_validates(tmp_path):
         main.synchronizer.database = old_synchronizer_database
 
 
+def test_season_theme_setting_defaults_to_none_and_validates(tmp_path):
+    old_database = main.database
+    old_synchronizer_database = main.synchronizer.database
+    database = Database(tmp_path / "season.db")
+    main.database = database
+    main.synchronizer.database = database
+    try:
+        # Uden valg er der ingen dekoration, saa dashboardet ser ud som
+        # det plejer, indtil nogen vaelger en aarstid.
+        assert database.get_settings()["season_theme"] == "none"
+        with TestClient(main.app) as client:
+            assert client.post("/api/auth/login", json={"password": "family"}).status_code == 200
+            csrf = client.cookies.get("fd_csrf")
+            headers = {"X-FD-CSRF": csrf}
+            for season in ("jul", "halloween", "foraar", "efteraar", "sommer", "none"):
+                assert (
+                    client.patch(
+                        "/api/settings", json={"season_theme": season}, headers=headers
+                    ).status_code
+                    == 200
+                )
+                assert client.get("/api/dashboard/summary").json()["settings"]["season_theme"] == season
+            # Kun de kendte aarstider slipper igennem. "vinter" er ikke en
+            # vaerdi, saa en stavefejl ikke kan gemme en ukendt tilstand.
+            assert (
+                client.patch(
+                    "/api/settings", json={"season_theme": "vinter"}, headers=headers
+                ).status_code
+                == 422
+            )
+            assert client.get("/api/dashboard/summary").json()["settings"]["season_theme"] == "none"
+    finally:
+        main.database = old_database
+        main.synchronizer.database = old_synchronizer_database
+
+
 def test_calendar_kinds_are_filtered(tmp_path):
     old_database = main.database
     old_synchronizer_database = main.synchronizer.database

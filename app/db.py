@@ -23,6 +23,10 @@ DEFAULT_SETTINGS = {
     # og fødselsdag). "secondary" er den samme skærm plus dagens gøremål,
     # så de kan vinges af direkte fra forsiden.
     "forside_layout": "primary",
+    # Sæson-tema. "none" er den rene standard uden dekoration. De øvrige
+    # værdier tegner stille dekorationer (lyskæder, sne, blade …) i ren
+    # CSS/SVG, som ikke bruger CPU ud over en langsom transform på sne.
+    "season_theme": "none",
     "calendar_refresh_minutes": "15",
     "weather_enabled": "true",
     "reminders_enabled": "false",

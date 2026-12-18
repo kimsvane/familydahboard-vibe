@@ -105,7 +105,8 @@ const { familyEventsInNext24h, weatherGlyph, toDisplayTemperature, themeForNow, 
   renderForsideHints, renderReminderSourceOptions, reminderSourceLabel, reminderMatchLabel,
   genindlaesAlt, handleDetections, pollCameras, renderForsideBirthday, fejltekst,
   renderForsideEvents, dagslinjeDagSkala, dismissDetectPopup,
-  forsideLayout, chorePeriodForTime, forsideChoreModel } = context;
+  forsideLayout, chorePeriodForTime, forsideChoreModel,
+  seasonTheme, seasonGarland, seasonGround, renderSeasonDecor } = context;
 
 let bestævrelser = 0;
 // Enkelte tjek er asynkrone, så de skal vente. De køres i rækkefølge og
@@ -927,6 +928,50 @@ tjek("forsideChoreModel er tom uden gøremål og markerer færdige afsnit", () =
   );
   assert.equal(faerdig.complete, true);
   assert.equal(forsideChoreModel(null), null);
+});
+
+tjek("seasonTheme er ingen som standard og kun aarstiderne ellers", () => {
+  assert.equal(seasonTheme({}), "none");
+  assert.equal(seasonTheme(null), "none");
+  assert.equal(seasonTheme({ season_theme: "jul" }), "jul");
+  assert.equal(seasonTheme({ season_theme: "halloween" }), "halloween");
+  assert.equal(seasonTheme({ season_theme: "foraar" }), "foraar");
+  assert.equal(seasonTheme({ season_theme: "efteraar" }), "efteraar");
+  assert.equal(seasonTheme({ season_theme: "sommer" }), "sommer");
+  assert.equal(seasonTheme({ season_theme: "vinter" }), "none");
+});
+
+tjek("guirlanden har aarstidens motiver og ingen billeder eller scripts", () => {
+  const jul = seasonGarland("jul");
+  assert.ok(jul.includes("<svg"));
+  assert.ok(jul.includes("<circle")); // lyskædepærer
+  assert.ok(seasonGarland("halloween").includes("<ellipse")); // græskar
+  assert.ok(seasonGarland("sommer").includes("<polygon")); // vimpel
+  assert.ok(seasonGarland("efteraar").includes("<path")); // blade
+  const alle = ["jul", "halloween", "foraar", "efteraar", "sommer"].map(seasonGarland).join("");
+  assert.ok(!alle.includes("<script"));
+  assert.ok(!alle.includes("<img"));
+});
+
+tjek("jord-motiverne findes til hver aarstid og intet uden", () => {
+  assert.ok(seasonGround("jul").includes("<polygon")); // grantræer
+  assert.ok(seasonGround("halloween").includes("<ellipse")); // græskar
+  assert.ok(seasonGround("sommer").includes("<circle")); // solsikker
+  assert.equal(seasonGround("none"), "");
+  assert.equal(seasonGround("vinter"), "");
+});
+
+tjek("renderSeasonDecor skjuler laget uden tema og viser sne i julen", () => {
+  const root = noopElement;
+  renderSeasonDecor("none");
+  assert.equal(root.hidden, true);
+  assert.equal(root.innerHTML, "");
+  renderSeasonDecor("jul");
+  assert.equal(root.hidden, false);
+  assert.ok(root.innerHTML.includes("season-snow"));
+  assert.ok(root.innerHTML.includes("season-garland"));
+  renderSeasonDecor("sommer");
+  assert.ok(!root.innerHTML.includes("season-snow"));
 });
 
 afslut("tjek gennemforsidens logik, alle bestaaet.");

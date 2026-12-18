@@ -1098,6 +1098,56 @@ body.paa-forside .nav-button { min-height: 34px; font-size: 0.76rem; }
   .forside-ticker-inner { animation: none; }
 }
 
+/* ── Sæson-tema ───────────────────────────────────────────────────────
+   Dekorationen ligger i et fast lag over skærmen (z-index 25: over
+   topbar og menu, under modaler, toast og kamera-popup) og fanger
+   aldrig klik. Guirlanden hænger langs den øverste kant på alle sider.
+   Jord-motiverne (grantræer, græskar …) står kun i hjørnerne på
+   forsiden, så de ikke dækker knapper andre steder. Sneen er ét lag
+   med små prikker, der kun bevæger sig med en langsom transform –
+   det er hardware-accelereret og bruger praktisk talt ingen CPU. */
+#season-decor { position: fixed; inset: 0; z-index: 25; overflow: hidden; pointer-events: none; }
+#season-decor[hidden] { display: none; }
+.season-garland {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: clamp(30px, 4vw, 58px);
+  overflow: visible;
+}
+.season-snow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -260px;
+  height: calc(100% + 520px);
+  background-image:
+    radial-gradient(circle at 36px 54px, rgba(205, 220, 245, 0.95) 1.7px, transparent 2.7px),
+    radial-gradient(circle at 128px 150px, rgba(205, 220, 245, 0.8) 1.3px, transparent 2.2px),
+    radial-gradient(circle at 205px 92px, rgba(205, 220, 245, 0.6) 2.4px, transparent 3.8px);
+  background-size: 240px 240px;
+  opacity: 0.75;
+  animation: season-snow-fall 65s linear infinite;
+  will-change: transform;
+}
+@keyframes season-snow-fall { to { transform: translateY(240px); } }
+.season-ground {
+  display: none;
+  position: absolute;
+  bottom: clamp(64px, 8vh, 96px);
+  width: clamp(76px, 9vw, 150px);
+  opacity: 0.96;
+}
+body.paa-forside .season-ground { display: block; }
+.season-ground svg { display: block; width: 100%; height: auto; }
+.season-ground--left { left: clamp(4px, 1vw, 16px); }
+.season-ground--right { right: clamp(4px, 1vw, 16px); }
+.season-ground--right svg { transform: scaleX(-1); }
+@media (prefers-reduced-motion: reduce) {
+  .season-snow { animation: none; }
+}
+
 /* I stående format ligger kalenderen og fødselsdagen under hinanden. */
 /* På en telefon kan topbarens knapper ikke ligge ved siden af menuen.
    Derfor får menuen en fri række over sig i stedet for at blive skubbet
