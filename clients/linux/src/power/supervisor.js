@@ -183,7 +183,7 @@ class WallSupervisor {
       lightSensor: this.readLight !== readAmbientLight ? null : light?.lux ?? null,
       sensors: {
         light: light !== null,
-        brightnessWritable: this.screenControl.canWriteBrightness(),
+        brightnessWritable: typeof this.screenControl.canWriteBrightness === 'function' ? this.screenControl.canWriteBrightness() : false,
       },
     };
   }

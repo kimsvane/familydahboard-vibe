@@ -1,0 +1,14 @@
+[Unit]
+Description=displayctl - Ambient-light and presence display control
+After=graphical-session.target
+Wants=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/displayctl serve
+Restart=on-failure
+RestartSec=5
+Environment=DISPLAYCTL_CONFIG=%h/.config/displayctl/config.toml
+
+[Install]
+WantedBy=default.target

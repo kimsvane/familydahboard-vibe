@@ -1,0 +1,38 @@
+# displayctl configuration
+# Copy to ~/.config/displayctl/config.toml and adjust for your display.
+
+[general]
+log_level = "info"  # debug | info | warning | error
+safe_mode = false   # true = ALS brightness only, never blank or dim
+
+[als]
+interval_s = 1.0
+smoothing_alpha = 0.2  # EMA alpha, 0-1 (higher = more responsive)
+# device_name = "als"  # matched against /sys/bus/iio/devices/*/name
+
+[brightness]
+enabled = true
+min_pct = 5.0
+max_pct = 100.0
+step_threshold_pct = 3.0  # minimum change before applying
+ramp_seconds = 1.5        # time to interpolate brightness changes
+# Piecewise-linear curve: (lux, percent) points. Tune with `displayctl calibrate`.
+curve = [[0, 5], [20, 15], [150, 45], [400, 70], [1500, 100]]
+override_minutes = 30  # pause auto-brightness after a manual change
+
+[presence]
+provider = "none"  # none | mock | mqtt
+absent_dim_after_s = 120
+absent_blank_after_s = 300
+dim_factor = 0.25
+present_confirm_s = 1.0
+
+[presence.mqtt]
+host = "homeassistant.local"
+port = 1883
+topic = "home/dashboard/presence"
+payload_on = "ON"
+payload_off = "OFF"
+# username = ""
+# password = ""
+heartbeat_timeout_s = 60

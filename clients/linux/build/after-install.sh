@@ -12,7 +12,14 @@ if [ ! -x "$EXECUTABLE" ]; then
   exit 1
 fi
 
-ln -sfn "$EXECUTABLE" "$LAUNCHER"
+LAUNCHER_SRC="$APP_DIR/resources/family-dashboard-kiosk-launcher.sh"
+if [ -f "$LAUNCHER_SRC" ]; then
+  # Launcher adds reduced motion and keeps the machine awake; it falls back
+  # to a plain start if an inhibit lock cannot be taken.
+  install -m 0755 "$LAUNCHER_SRC" "$LAUNCHER"
+else
+  ln -sfn "$EXECUTABLE" "$LAUNCHER"
+fi
 install -d -m 0755 /etc/xdg/autostart
 cat >"$AUTOSTART_FILE" <<EOF
 [Desktop Entry]
@@ -20,7 +27,7 @@ Type=application
 Version=1.0
 Name=Family Dashboard
 Comment=Vis Family Dashboard i fuldskærm
-Exec=/usr/bin/systemd-inhibit --what=idle-sleep --mode=block --why=FamilyDashboardKiosk $LAUNCHER
+Exec=$LAUNCHER
 Terminal=false
 NoDisplay=true
 X-GNOME-Autostart-enabled=true
@@ -37,3 +44,15 @@ if [ -f "$UDEV_RULE_SRC" ]; then
   udevadm control --reload-rules 2>/dev/null || true
   udevadm trigger --subsystem-match=backlight --action=add 2>/dev/null || true
 fi
+
+# Reversible OS-trim til kioskmaskinen. Scriptet installeres, men køres ikke
+# automatisk: det slår tjenester fra, og det skal være en bevidst handling.
+TRIM_SRC="$APP_DIR/resources/kiosk-trim.sh"
+if [ -f "$TRIM_SRC" ]; then
+  install -m 0755 "$TRIM_SRC" /usr/local/sbin/kiosk-trim.sh
+fi
+
+# displayctl installeres per bruger ved første start af kiosken (se
+# launcher-scriptet). Kilden følger med pakken, så der kræves hverken netværk
+# eller en separat installation.
+

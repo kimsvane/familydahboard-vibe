@@ -11,6 +11,8 @@ const { DEFAULTS } = require('./power/policy');
 const { WallSupervisor } = require('./power/supervisor');
 const screenControl = require('./power/screen');
 const iio = require('./sensors/iio');
+const displayctl = require('./displayctl');
+const ticker = require('./ticker');
 
 const uiDirectory = path.join(__dirname, '..', 'ui');
 let mainWindow = null;
@@ -26,8 +28,17 @@ let supervisor = null;
 let powerSaveBlockerId = null;
 let displayBlockerId = null;
 let cameraPresence = null;
+let lastWakeRequestAt = 0;
 
 app.setName('family-dashboard-kiosk');
+
+// The dashboard ticker is an infinite CSS animation. On the Surface Pro 4 it
+// kept the compositor redrawing every frame: kwin_wayland and the Electron GPU
+// process each burned a quarter of a core, 24/7. web/styles.css already turns
+// the ticker off under prefers-reduced-motion, so ask Chromium to report that
+// preference. The dashboard stays fully functional and the GPU goes idle.
+app.commandLine.appendSwitch('force-prefers-reduced-motion');
+
 const userDataDirectoryPath = path.join(app.getPath('appData'), 'family-dashboard-kiosk');
 fs.mkdirSync(userDataDirectoryPath, { recursive: true, mode: 0o700 });
 app.setPath('userData', userDataDirectoryPath);
@@ -57,7 +68,15 @@ function stateForRenderer() {
     serverUrl: settings?.serverUrl || '',
     configurationError,
     version: app.getVersion(),
+    displayctl: displayctl.isInstalled(),
   };
+}
+
+/// Læg den valgte ticker-adfærd ind i dashboard-siden. Funktionen kaldes
+/// både efter navigation og når brugeren gemmer nye skærmindstillinger.
+function applyTicker() {
+  if (!mainWindow || mainWindow.isDestroyed() || mode !== 'remote') return;
+  ticker.apply(mainWindow.webContents, ticker.modeOf(wallSettings)).catch(() => {});
 }
 
 function clearRetry() {
@@ -109,16 +128,37 @@ function startSupervisor() {
   if (supervisor) {
     supervisor.stop();
   }
+  // displayctl ejer lysstyrken og slukningen. Supervisoren bruges stadig til
+  // at dreje skærmen og holde styr på tilstedeværelse, men dens skrivekald
+  // til panelet sendes til en tom kontrol, så der ikke er to herrer om
+  // lysstyrken. Uden dette skrev Electron til sysfs samtidig med, at
+  // displayctl skrev til KDE's D-Bus, og de overskrev hinanden.
+  const rotationOnly = {
+    turnOn: () => {},
+    turnOff: () => {},
+    setBrightnessPercent: () => {},
+    setRotation: screenControl.setRotation,
+    readBrightness: screenControl.readBrightness,
+    canWriteBrightness: screenControl.canWriteBrightness,
+  };
   supervisor = new WallSupervisor({
     settings: wallSettings,
-    onChange: (state) => {
-      if (controlWindow && !controlWindow.isDestroyed()) {
-        controlWindow.webContents.send('wall:state', state);
-      }
-    },
+    screenControl: rotationOnly,
   });
   supervisor.start();
   return supervisor;
+}
+
+/// Vækker skærmen når nogen rører den. displayctl slukker panelet med DPMS,
+/// men ser ikke selv input; kiosken er den eneste, der kan mærke et tryk.
+function wakeFromUserInput() {
+  const now = Date.now();
+  if (now - lastWakeRequestAt < 3000) return;
+  lastWakeRequestAt = now;
+  supervisor?.registerTouch();
+  if (displayctl.isInstalled()) {
+    displayctl.request('wake');
+  }
 }
 
 /// Vækker skærmen når Reolink registrerer en person eller et køretøj.
@@ -143,6 +183,11 @@ function startCameraBridge() {
     fetchImpl: (url) => session.defaultSession.fetch(url, { credentials: 'include' }),
     onMotion: ({ leaseSeconds, types }) => {
       supervisor?.registerExternalPresence(leaseSeconds);
+      // Kamerabroen er reel tilstedeværelse, så skærmen skal tænde med det
+      // samme – også når displayctl har slukket panelet.
+      if (displayctl.isInstalled()) {
+        displayctl.request('wake');
+      }
       log(`Kamera: ${types.join(', ')} – skærmen vækket`);
     },
     onError: (error) => log(`Kamerabro: ${error.message}`),
@@ -293,7 +338,14 @@ function createMainWindow() {
   mainWindow.on('enter-full-screen', positionHandle);
   mainWindow.webContents.on('did-finish-load', () => {
     if (mode === 'remote') {
+      applyTicker();
       showHandle();
+    }
+  });
+  // Et tryk på skærmen må vække panelet, også når det er slukket med DPMS.
+  mainWindow.webContents.on('before-input-event', (_event, input) => {
+    if (input.type === 'keyDown' || input.type === 'mouseDown' || input.type === 'mouseUp') {
+      wakeFromUserInput();
     }
   });
   mainWindow.webContents.on('did-fail-load', (_event, code, _description, validatedUrl, isMainFrame) => {
@@ -387,7 +439,8 @@ function registerIpcHandlers() {
   });
   ipcMain.handle('wall:get', () => ({
     settings: wallSettings,
-    state: supervisor?.snapshot() ?? null,
+    status: displayctl.readStatus(),
+    available: displayctl.isInstalled(),
     sensors: iio.describeSensors(),
     display: {
       brightness: screenControlBrightness(),
@@ -397,13 +450,20 @@ function registerIpcHandlers() {
   ipcMain.handle('wall:save', (_event, value) => {
     wallSettings = writeWallSettings(userDataDirectory(), DEFAULTS, value);
     supervisor?.updateSettings(wallSettings);
+    displayctl.applySettings(wallSettings);
+    applyTicker();
     return wallSettings;
   });
   // Knapperne i indstillingerne skal kunne tvinge skærmen af og til,
   // uden at det ændrer den gemte tidsplan.
   ipcMain.handle('wall:screen', (_event, value) => {
+    const on = value?.on === true;
+    if (displayctl.isInstalled()) {
+      if (on) supervisor?.registerTouch();
+      return displayctl.request(on ? 'wake' : 'blank');
+    }
     if (!supervisor) return false;
-    if (value?.on === true) {
+    if (on) {
       supervisor.setForcedOff(false);
       supervisor.registerTouch();
       return true;
@@ -416,6 +476,12 @@ function registerIpcHandlers() {
 async function start() {
   await app.whenReady();
   loadConfiguration();
+  // Kioskens indstillinger er den styrende sandhed: læg dem ind som
+  // displayctl-overrides, så en geninstallation eller et manuelt
+  // config.toml-eksperiment ikke efterlader skærmen i en anden tilstand.
+  if (displayctl.isInstalled()) {
+    displayctl.applySettings(wallSettings);
+  }
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   registerIpcHandlers();

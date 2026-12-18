@@ -3,10 +3,10 @@
 const DEFAULTS = Object.freeze({
   // Skærmen er som udgangspunkt altid tændt. Væk-overlay'et ("Tryk for at
   // vække") er taget væk, fordi det ikke reagerede på Surface'en, så når
-  // man lægger en tidsplan ind, slukker skærmen helt og tændes kun via
-  // indstillingsvinduet eller bevægelse fra kameraet.
+  // man lægger en tidsplan ind, slukker skærmen helt og tændes igen ved
+  // berøring, bevægelse fra kameraet eller via indstillingerne.
   mode: 'always',
-  schedule: { enabled: true, from: '06:30', to: '22:30', days: [0, 1, 2, 3, 4, 5, 6] },
+  schedule: { enabled: true, from: '07:00', to: '23:00', days: [0, 1, 2, 3, 4, 5, 6] },
   presence: {
     enabled: true,
     wakeOutsideSchedule: true,
@@ -14,11 +14,32 @@ const DEFAULTS = Object.freeze({
     warmupGraceMinutes: 3,
     // Sekunder skærmen holdes tændt efter en bevægelse fra kameraet.
     motionLeaseSeconds: 60,
+    // 'none' | 'mqtt'. Kamerabroen i dashboardet vækker altid skærmen,
+    // uanset denne indstilling.
+    provider: 'none',
+    mqtt: {
+      host: 'homeassistant.local',
+      port: 1883,
+      topic: 'home/dashboard/presence',
+      payloadOn: 'ON',
+      payloadOff: 'OFF',
+      heartbeatTimeoutS: 60,
+      username: '',
+      password: '',
+    },
+  },
+  general: {
+    // Sikker tilstand slår tidsplan og slukning fra; kun lysstyrken følger
+    // lyset i rummet. Nyttig hvis en sensor giver problemer.
+    safeMode: false,
   },
   display: {
     // 'auto' følger den fysiske hældning, 'static' låser retningen.
     rotation: 'auto',
     staticRotation: 'none',
+    // 'rotate' viser én besked ad gangen uden animation (lav CPU).
+    // 'scroll' er den rullende ticker fra dashboardets CSS.
+    ticker: 'rotate',
   },
   brightness: {
     auto: true,
@@ -30,7 +51,7 @@ const DEFAULTS = Object.freeze({
   },
 });
 
-/// "22:30" -> 1350 minutter siden midnat. Returnerer null ved ugyldigt input.
+/// "23:00" -> 1380 minutter siden midnat. Returnerer null ved ugyldigt input.
 function parseTime(value) {
   if (typeof value !== 'string') return null;
   const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());

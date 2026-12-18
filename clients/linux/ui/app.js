@@ -114,14 +114,15 @@ document.querySelector('#quit-button')?.addEventListener('click', () => {
 initialize().catch((error) => setStatus(messageFrom(error), 'error'));
 
 // Vægindstillinger -----------------------------------------------------
-// Surface Pro 4 har ingen præsens-sensor, så skærmen tændes ved bevægelse
-// meldt fra Reolink-kameraet eller manuelt via indstillingsvinduet. Væk-
-// overlay'et ("Tryk for at vække") er fjernet, da det ikke reagerede på
-// touch på denne skærm.
+// Kiosken skriver sine skærmønsker til displayctl, som er den eneste, der
+// rører panelets lysstyrke og DPMS. Surface Pro 4 har ingen brugbar
+// præsens-sensor; skærmen vækkes ved berøring, af kamerabroen eller af en
+// ekstern bevægelsessensor via MQTT.
 
 const wallForm = document.querySelector('#wall-form');
 // Gemmes så formularen ikke mister værdier den ikke selv har et felt for.
 let currentWallSettings = null;
+let wallTimer = null;
 const wallStatus = document.querySelector('#wall-status');
 const wallResult = document.querySelector('#wall-result');
 const wallCard = document.querySelector('#wall-card');
@@ -143,22 +144,31 @@ function selectedMode() {
   return wallForm?.querySelector('input[name="mode"]:checked')?.value ?? 'schedule';
 }
 
+function selectedTicker() {
+  return wallForm?.querySelector('input[name="ticker"]:checked')?.value ?? 'rotate';
+}
+
+function selectedPresenceProvider() {
+  return document.querySelector('#presence-provider')?.value ?? 'none';
+}
+
 function selectedDays() {
   return [...document.querySelectorAll('#schedule-days input:checked')]
     .map((input) => Number(input.value))
     .sort((a, b) => (a === 0 ? 7 : a) - (b === 0 ? 7 : b));
 }
 
-function currentMode() {
-  const names = {
-    schedule: 'Følger tidsplanen',
-    presence: 'Kun når nogen er i nærheden',
-    always: 'Altid tændt',
-  };
-  return names[selectedMode()] ?? 'Ukendt';
-}
-
 function readWallForm() {
+  const presence = currentWallSettings?.presence ?? {};
+  const mqtt = presence.mqtt ?? {};
+  const num = (selector, fallback) => {
+    const value = Number(document.querySelector(selector)?.value);
+    return Number.isFinite(value) ? value : fallback;
+  };
+  const text = (selector, fallback = '') => {
+    const value = document.querySelector(selector)?.value;
+    return typeof value === 'string' ? value.trim() : fallback;
+  };
   return {
     mode: selectedMode(),
     schedule: {
@@ -170,19 +180,34 @@ function readWallForm() {
     presence: {
       enabled: true,
       wakeOutsideSchedule: document.querySelector('#wake-outside')?.checked ?? true,
-      sleepAfterIdleMinutes: Number(document.querySelector('#idle-minutes')?.value ?? 45),
+      sleepAfterIdleMinutes: num('#idle-minutes', 45),
       warmupGraceMinutes: 3,
-      motionLeaseSeconds: currentWallSettings?.presence?.motionLeaseSeconds ?? 60,
+      motionLeaseSeconds: presence.motionLeaseSeconds ?? 60,
+      provider: selectedPresenceProvider(),
+      mqtt: {
+        host: text('#mqtt-host', mqtt.host ?? 'homeassistant.local'),
+        port: num('#mqtt-port', mqtt.port ?? 1883),
+        topic: text('#mqtt-topic', mqtt.topic ?? 'home/dashboard/presence'),
+        payloadOn: mqtt.payloadOn ?? 'ON',
+        payloadOff: mqtt.payloadOff ?? 'OFF',
+        heartbeatTimeoutS: mqtt.heartbeatTimeoutS ?? 60,
+        username: text('#mqtt-username', mqtt.username ?? ''),
+        password: text('#mqtt-password', mqtt.password ?? ''),
+      },
+    },
+    general: {
+      safeMode: document.querySelector('#safe-mode')?.checked ?? false,
     },
     display: {
       rotation: document.querySelector('#rotation-static')?.checked ? 'static' : 'auto',
       staticRotation: currentWallSettings?.display?.staticRotation ?? 'none',
+      ticker: selectedTicker(),
     },
     brightness: {
       auto: document.querySelector('#brightness-auto')?.checked ?? true,
       darkLux: 5,
       brightLux: 400,
-      minPercent: Number(document.querySelector('#brightness-min')?.value ?? 15),
+      minPercent: num('#brightness-min', 15),
       maxPercent: 100,
       idlePercent: 25,
     },
@@ -211,6 +236,8 @@ function fillWallForm(settings) {
   if (value) value.value = settings?.display?.staticRotation ?? 'none';
   const radio = wallForm?.querySelector(`input[name="mode"][value="${settings?.mode ?? 'always'}"]`);
   if (radio) radio.checked = true;
+  const tickerRadio = wallForm?.querySelector(`input[name="ticker"][value="${settings?.display?.ticker ?? 'rotate'}"]`);
+  if (tickerRadio) tickerRadio.checked = true;
 
   const s = (id, value) => {
     const element = document.querySelector(id);
@@ -225,9 +252,18 @@ function fillWallForm(settings) {
   s('#schedule-from', settings?.schedule?.from ?? '06:30');
   s('#schedule-to', settings?.schedule?.to ?? '22:30');
   c('#wake-outside', settings?.presence?.wakeOutsideSchedule);
+  c('#safe-mode', settings?.general?.safeMode);
   s('#idle-minutes', settings?.presence?.sleepAfterIdleMinutes ?? 45);
   c('#brightness-auto', settings?.brightness?.auto);
   s('#brightness-min', settings?.brightness?.minPercent ?? 15);
+
+  const mqtt = settings?.presence?.mqtt ?? {};
+  s('#presence-provider', settings?.presence?.provider ?? 'none');
+  s('#mqtt-host', mqtt.host ?? 'homeassistant.local');
+  s('#mqtt-port', mqtt.port ?? 1883);
+  s('#mqtt-topic', mqtt.topic ?? 'home/dashboard/presence');
+  s('#mqtt-username', mqtt.username ?? '');
+  s('#mqtt-password', mqtt.password ?? '');
 
   const dage = Array.isArray(settings?.schedule?.days) ? settings.schedule.days : [0, 1, 2, 3, 4, 5, 6];
   document.querySelectorAll('#schedule-days input').forEach((input) => {
@@ -238,34 +274,65 @@ function fillWallForm(settings) {
   syncRotation();
 }
 
-// Tidsplanen er meningsløs i præsenstilstand, så den grås ud i stedet for
-// at stå og ligne at den gør noget.
+// Tidsplanen er meningsløs i "altid tændt", så den grås ud i stedet for
+// at stå og ligne at den gør noget. Det samme gælder dvale og bevægelseskilde.
+// MQTT-felterne vises kun, når de bruges.
 function syncRelevance() {
   const mode = selectedMode();
   const scheduleField = document.querySelector('#schedule-felt');
   if (scheduleField) {
     scheduleField.dataset.irrelevant = mode === 'always' ? 'true' : 'false';
   }
+  const idleField = document.querySelector('#idle-felt');
+  if (idleField) {
+    idleField.dataset.irrelevant = mode === 'always' ? 'true' : 'false';
+  }
   const wakeOutside = document.querySelector('#wake-outside');
   if (wakeOutside) {
     const label = wakeOutside.closest('label');
     if (label) label.dataset.irrelevant = mode === 'always' ? 'true' : 'false';
   }
+  const provider = document.querySelector('#presence-provider');
+  if (provider) {
+    provider.disabled = mode === 'always';
+  }
   const brightnessField = document.querySelector('#brightness-felt');
   if (brightnessField) {
     brightnessField.dataset.irrelevant = document.querySelector('#brightness-auto')?.checked ? 'false' : 'true';
   }
+  const mqttField = document.querySelector('#mqtt-felt');
+  if (mqttField) {
+    mqttField.hidden = selectedPresenceProvider() !== 'mqtt';
+  }
 }
 
-function describeState(state) {
-  if (!state) return 'Status er ikke tilgængelig.';
-  const dele = [currentMode()];
-  dele.push(state.on ? `tændt (${state.brightness}%)` : 'slukket');
-  if (state.ambientLux !== null && state.ambientLux !== undefined) {
-    dele.push(`${state.ambientLux} lux`);
+function describeState(status, available) {
+  if (!available) {
+    return 'displayctl er ikke installeret på denne maskine, så skærmen styres ikke herfra.';
   }
-  if (state.reason === 'idle-timeout') dele.push('gik i dvale efter stilhed');
-  if (state.reason === 'presence-outside-schedule') dele.push('vækket af bevægelse');
+  if (!status) {
+    return 'Venter på displayctl …';
+  }
+  const dele = [];
+  if (status.blanked) {
+    dele.push('slukket');
+  } else {
+    const procent = Number.isFinite(Number(status.brightness_pct)) ? Math.round(Number(status.brightness_pct)) : null;
+    dele.push(procent === null ? 'tændt' : `tændt (${procent}%)`);
+  }
+  if (status.lux !== null && status.lux !== undefined) {
+    dele.push(`${Math.round(Number(status.lux))} lux`);
+  }
+  if (status.schedule?.enabled) {
+    dele.push(status.schedule.on ? 'inden for tidsplanen' : 'uden for tidsplanen');
+  }
+  if (status.safe_mode) dele.push('sikker tilstand');
+  if (status.manual_blank) dele.push('slukket manuelt');
+  if (status.manual_wake) dele.push('tændt manuelt');
+  if (status.override) dele.push('manuelt lys');
+  if (status.ageSeconds !== null && status.ageSeconds > 10) {
+    dele.push(`status ${status.ageSeconds} sek. gammel`);
+  }
   return dele.join(' · ');
 }
 
@@ -279,13 +346,21 @@ function describeSensors(sensors, writable) {
   if (sensorHelp) sensorHelp.textContent = `Fundet på maskinen: ${tekst}. ${rettigheder}.`;
 }
 
+async function refreshWall() {
+  const data = await api.getWall();
+  setWallStatus(describeState(data.status, data.available));
+  describeSensors(data.sensors, data.display?.writable);
+  return data;
+}
+
 async function loadWall() {
   if (!wallForm || !api) return;
-  const data = await api.getWall();
+  const data = await refreshWall();
   fillWallForm(data.settings);
-  setWallStatus(describeState(data.state));
-  describeSensors(data.sensors, data.display?.writable);
-  api.subscribeWall((state) => setWallStatus(describeState(state)));
+  if (wallTimer) clearInterval(wallTimer);
+  wallTimer = setInterval(() => {
+    refreshWall().catch(() => {});
+  }, 5000);
 }
 
 async function saveWall(event) {
@@ -294,6 +369,7 @@ async function saveWall(event) {
   try {
     await api.saveWall(readWallForm());
     setWallResult('Gemt. Skærmen følger de nye regler med det samme.', 'ok');
+    await refreshWall();
   } catch (error) {
     setWallResult(messageFrom(error), 'error');
   }
@@ -307,12 +383,14 @@ if (wallForm) {
     syncRotation();
   });
   document.querySelector('#screen-off-button')?.addEventListener('click', async () => {
-    await api.setScreen({ on: false });
-    setWallResult('Skærmen er slukket. Tænd den igen med "Tænd nu".', 'ok');
+    const ok = await api.setScreen({ on: false });
+    setWallResult(ok ? 'Skærmen er slukket. Tænd den igen med "Tænd nu" eller ved at røre skærmen.' : 'Kunne ikke slukke skærmen.', ok ? 'ok' : 'error');
+    await refreshWall();
   });
   document.querySelector('#screen-on-button')?.addEventListener('click', async () => {
-    await api.setScreen({ on: true });
-    setWallResult('Skærmen er tændt.', 'ok');
+    const ok = await api.setScreen({ on: true });
+    setWallResult(ok ? 'Skærmen er tændt.' : 'Kunne ikke tænde skærmen.', ok ? 'ok' : 'error');
+    await refreshWall();
   });
   loadWall().catch((error) => setWallResult(messageFrom(error), 'error'));
 }

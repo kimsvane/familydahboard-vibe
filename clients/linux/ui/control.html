@@ -73,18 +73,53 @@
           </div>
         </fieldset>
 
-        <fieldset>
+        <fieldset id="idle-felt">
           <legend>Sluk når der er ro</legend>
           <label class="række">
             <span class="række__tekst">Gå i dvale efter</span>
             <input id="idle-minutes" type="number" min="0" max="600" step="5" inputmode="numeric">
             <span class="række__tekst">minutter uden aktivitet</span>
           </label>
-          <p class="hjælp">Sæt til 0 for aldrig at slukke. Væk-overlay'et "Tryk for at vække" er fjernet, så en slukket skærm tændes igen via "Tænd nu" i indstillingerne eller ved bevægelse fra kameraet.</p>
+          <p class="hjælp">Sæt til 0 for aldrig at slukke. En slukket skærm tændes igen ved at røre skærmen, ved bevægelse fra kameraet eller med "Tænd nu".</p>
           <label class="kontakt">
             <input type="checkbox" id="wake-outside">
-            <span>Bevægelse fra kameraet må vække skærmen uden for tidsplanen</span>
+            <span>Bevægelse må vække skærmen uden for tidsplanen</span>
           </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Sikker tilstand</legend>
+          <label class="kontakt">
+            <input type="checkbox" id="safe-mode">
+            <span><strong>Skærmen slukkes aldrig</strong> – kun lysstyrken følger lyset. Slå til, hvis en sensor giver problemer.</span>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Tilstedeværelse</legend>
+          <label for="presence-provider">Bevægelseskilde</label>
+          <select id="presence-provider">
+            <option value="none">Ingen – skærmen vækkes ved berøring</option>
+            <option value="mqtt">Home Assistant-bevægelsessensor (MQTT)</option>
+          </select>
+          <p class="hjælp">Kameraet i dashboardet vækker altid skærmen, uanset valget herover.</p>
+          <div id="mqtt-felt">
+            <div class="række">
+              <label for="mqtt-host">Server</label>
+              <input id="mqtt-host" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="homeassistant.local">
+              <label for="mqtt-port">Port</label>
+              <input id="mqtt-port" type="number" min="1" max="65535" inputmode="numeric" placeholder="1883">
+            </div>
+            <label for="mqtt-topic">Emne</label>
+            <input id="mqtt-topic" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="home/dashboard/presence">
+            <div class="række">
+              <label for="mqtt-username">Brugernavn</label>
+              <input id="mqtt-username" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+              <label for="mqtt-password">Adgangskode</label>
+              <input id="mqtt-password" type="password" autocomplete="off">
+            </div>
+            <p class="hjælp">Beskeden på emnet skal være ON eller OFF. Sensoren skal sende mindst hvert minut, ellers regnes der som tomt.</p>
+          </div>
         </fieldset>
 
         <fieldset>
@@ -121,6 +156,18 @@
             </select>
           </div>
           <p class="hjælp">Når retningen følger enheden, læses hældningen af tyngdekraften. Skærmen drejes kun, når den faktisk er en anden vej, så billedet blinker ikke uden grund.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Bundstribe</legend>
+          <label class="valg">
+            <input type="radio" name="ticker" value="rotate">
+            <span><strong>Skift mellem beskeder</strong><small>Én besked ad gangen. Ingen animation, mindst strømforbrug</small></span>
+          </label>
+          <label class="valg">
+            <input type="radio" name="ticker" value="scroll">
+            <span><strong>Rullende ticker</strong><small>Beskederne glider hen over skærmen. Bruger mere CPU og giver mere varme</small></span>
+          </label>
         </fieldset>
 
         <div class="actions">

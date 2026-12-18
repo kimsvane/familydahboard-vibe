@@ -69,6 +69,7 @@ function bygElektronStub() {
 
   const app = {
     setName() {},
+    commandLine: { appendSwitch() {} },
     getPath: () => path.join(__dirname, '..', '.tmp-test'),
     setPath() {},
     requestSingleInstanceLock: () => true,
