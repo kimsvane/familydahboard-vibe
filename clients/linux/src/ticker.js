@@ -9,8 +9,9 @@
 ///
 ///   rotate – én besked ad gangen, skifter med fast interval (standard)
 ///   scroll – den originale rullende ticker, til når der er overskud til det
+///   off    – bundstriben skjules helt, mindst CPU og varme
 ///
-/// Begge dele lægges ind som et ekstra stylesheet i dashboard-siden, så det
+/// Alle tre lægges ind som et ekstra stylesheet i dashboard-siden, så det
 /// virker uden at ændre serverens filer.
 
 const SCROLL_CSS = `
@@ -116,6 +117,15 @@ const ROTATE_JS = `(() => {
   window.__fdTickerStop = () => waiter.disconnect();
 })();`;
 
+// "Ingen bundstribe" skjuler hele elementet. insertCSS overlever at
+// dashboardet tegner tickeren om, og CSS'en fjernes igen ved skift til en
+// anden tilstand, så der er ingen inline styles at rydde op i.
+const OFF_CSS = `
+#forside-ticker {
+  display: none !important;
+}
+`;
+
 const STOP_JS = `(() => { try { window.__fdTickerStop && window.__fdTickerStop(); } catch (error) { /* ignoreres */ } })();`;
 
 let current = { contentsId: null, key: null, mode: null };
@@ -139,13 +149,14 @@ async function stop(contents) {
 
 async function apply(contents, mode) {
   if (!contents || contents.isDestroyed()) return;
-  const wanted = mode === 'scroll' ? 'scroll' : 'rotate';
+  const wanted = mode === 'scroll' ? 'scroll' : mode === 'off' ? 'off' : 'rotate';
   await stop(contents);
   if (contents.isDestroyed()) return;
   try {
+    const css = wanted === 'scroll' ? SCROLL_CSS : wanted === 'off' ? OFF_CSS : ROTATE_CSS;
     current = {
       contentsId: contents.id,
-      key: await contents.insertCSS(wanted === 'scroll' ? SCROLL_CSS : ROTATE_CSS),
+      key: await contents.insertCSS(css),
       mode: wanted,
     };
     if (wanted === 'rotate') {
@@ -157,7 +168,10 @@ async function apply(contents, mode) {
 }
 
 function modeOf(settings) {
-  return settings?.display?.ticker === 'scroll' ? 'scroll' : 'rotate';
+  const value = settings?.display?.ticker;
+  if (value === 'scroll') return 'scroll';
+  if (value === 'off') return 'off';
+  return 'rotate';
 }
 
 module.exports = { apply, modeOf, stop };

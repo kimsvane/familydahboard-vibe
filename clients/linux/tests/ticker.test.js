@@ -16,3 +16,7 @@ test('kun det udtrykkelige valg giver rullende ticker', () => {
   assert.equal(ticker.modeOf({ display: { ticker: 'rotate' } }), 'rotate');
   assert.equal(ticker.modeOf({ display: { ticker: 'nonsense' } }), 'rotate');
 });
+
+test('udtrykkeligt valg kan slå bundstriben helt fra', () => {
+  assert.equal(ticker.modeOf({ display: { ticker: 'off' } }), 'off');
+});

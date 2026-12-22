@@ -17,6 +17,13 @@ from fastapi.staticfiles import StaticFiles
 from .aula import AulaError, AulaSync
 from .config import get_settings
 from .db import Database
+from .homeassistant_client import (
+    SWITCH_DOMAINS,
+    HomeAssistantClient,
+    HomeAssistantError,
+    normalize_url as normalize_ha_url,
+    validate_items as validate_ha_items,
+)
 from .icloud_notes import ICloudNotes
 from .icloud_reminders import RemindersSync
 from .reminders_bridge import normalize_bridge_url
@@ -45,6 +52,7 @@ from .schemas import (
     ChoreUpdate,
     FrameCreate,
     FrameUpdate,
+    HaToggleRequest,
     LoginRequest,
     MemberCreate,
     MemberUpdate,
@@ -102,8 +110,10 @@ aula = AulaSync(database)
 icloud_notes = ICloudNotes(database)
 camera_monitor = CameraMonitor(database)
 sonos = SonosController(database)
+ha = HomeAssistantClient(database)
 
 SECRET_SETTING_KEYS = {
+    "homeassistant_token",
     "reminders_app_password",
     "notes_imap_app_password",
     "reminders_bridge_token",
@@ -145,6 +155,9 @@ def public_settings(raw: dict[str, Any]) -> dict[str, Any]:
     )
     for key in SECRET_SETTING_KEYS:
         public[key] = ""
+    public["homeassistant_configured"] = bool(
+        raw.get("homeassistant_url") and raw.get("homeassistant_token")
+    )
     # Aula-loginnet er gemt i settings, så klienten skal kun se om det virker.
     public["aula_configured"] = aula.configured()
     public["aula_login_pending"] = bool(raw.get("aula_login_verifier"))
@@ -918,6 +931,27 @@ async def update_settings_route(payload: SettingsUpdate) -> dict[str, Any]:
             values["reminders_bridge_url"] = normalize_bridge_url(values["reminders_bridge_url"])
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if "homeassistant_url" in values:
+        try:
+            values["homeassistant_url"] = normalize_ha_url(values["homeassistant_url"])
+        except HomeAssistantError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if "homeassistant_switches" in values:
+        try:
+            items = validate_ha_items(values["homeassistant_switches"], "knap", SWITCH_DOMAINS)
+        except HomeAssistantError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        values["homeassistant_switches"] = json.dumps(items, ensure_ascii=False, separators=(",", ":"))
+    if "homeassistant_temperatures" in values:
+        try:
+            items = validate_ha_items(
+                values["homeassistant_temperatures"], "temperatur", frozenset({"sensor"})
+            )
+        except HomeAssistantError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        values["homeassistant_temperatures"] = json.dumps(
+            items, ensure_ascii=False, separators=(",", ":")
+        )
     if "today_layout" in values and values["today_layout"]:
         # Layout gemmes som JSON-streng, så browseren kan sende den uændret
         # videre. Ugyldig JSON afvises, ellers ville alle kort forsvinde.
@@ -1182,6 +1216,42 @@ async def aula_read(kind: str, item_id: str, payload: dict[str, Any]) -> dict[st
         return aula.set_read(kind, item_id, bool(payload.get("read", True)))
     except AulaError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+def _ha_error(exc: HomeAssistantError) -> HTTPException:
+    return HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/homeassistant/state", dependencies=[Depends(require_auth)])
+async def homeassistant_state() -> dict[str, Any]:
+    """Tilstand for de valgte knapper og temperaturer til forsiden."""
+    try:
+        return await ha.state()
+    except HomeAssistantError as exc:
+        return {
+            "configured": ha.configured(),
+            "switches": ha.switches(),
+            "temperatures": ha.temperatures(),
+            "error": str(exc),
+        }
+
+
+@app.get("/api/homeassistant/discover", dependencies=[Depends(require_auth)])
+async def homeassistant_discover() -> dict[str, Any]:
+    """Find enheder i Home Assistant, der kan vælges i indstillingerne."""
+    try:
+        return await ha.discover()
+    except HomeAssistantError as exc:
+        raise _ha_error(exc) from exc
+
+
+@app.post("/api/homeassistant/toggle", dependencies=[Depends(require_auth)])
+async def homeassistant_toggle(payload: HaToggleRequest) -> dict[str, Any]:
+    """Tænd, sluk eller toggle en af de valgte knapper."""
+    try:
+        return await ha.call_service(payload.entity_id, payload.service)
+    except HomeAssistantError as exc:
+        raise _ha_error(exc) from exc
 
 
 def _sonos_error(exc: SonosError) -> HTTPException:

@@ -162,11 +162,15 @@
           <legend>Bundstribe</legend>
           <label class="valg">
             <input type="radio" name="ticker" value="rotate">
-            <span><strong>Skift mellem beskeder</strong><small>Én besked ad gangen. Ingen animation, mindst strømforbrug</small></span>
+            <span><strong>Statisk skifte</strong><small>Én besked ad gangen, skifter uden animation. Lavt strømforbrug</small></span>
           </label>
           <label class="valg">
             <input type="radio" name="ticker" value="scroll">
-            <span><strong>Rullende ticker</strong><small>Beskederne glider hen over skærmen. Bruger mere CPU og giver mere varme</small></span>
+            <span><strong>Løbende ticker</strong><small>Beskederne glider hen over skærmen. Bruger mere CPU og giver mere varme</small></span>
+          </label>
+          <label class="valg">
+            <input type="radio" name="ticker" value="off">
+            <span><strong>Ingen bundstribe</strong><small>Bundstriben skjules helt. Mindst CPU og varme</small></span>
           </label>
         </fieldset>
 

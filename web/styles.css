@@ -873,6 +873,70 @@ body.paa-forside .nav-button { min-height: 34px; font-size: 0.76rem; }
 .forside-place { color: var(--faint); font-weight: 700; letter-spacing: 0.02em; text-transform: none; }
 .forside-empty { margin: 0; color: var(--faint); font-size: var(--fs-mellem); font-weight: 700; }
 
+/* Faner i nederste venstre felt: familieaftaler, Home Assistant-knapper og
+   temperaturer. Samme skala som de øvrige forsideetiketter, så de kan
+   trykkes på fra sofaen uden at fylde panelet. */
+.forside-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(6px, 0.7vw, 14px); }
+.forside-tab {
+  min-height: clamp(36px, 3.4vw, 60px);
+  padding: 0 clamp(10px, 1.1vw, 22px);
+  border: 2px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--surface-sunken);
+  font-size: var(--fs-lille);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.forside-tab:hover { border-color: var(--accent-line); color: var(--text); }
+.forside-tab[aria-selected="true"] { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
+
+.forside-ha-grid,
+.forside-ha-temps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  align-content: center;
+  gap: clamp(8px, 0.8vw, 16px);
+  min-height: 0;
+  overflow: auto;
+}
+.ha-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: clamp(6px, 0.6vw, 12px);
+  min-height: clamp(70px, 7vw, 140px);
+  padding: clamp(10px, 1vw, 20px);
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  background: var(--surface-sunken);
+  text-align: left;
+  font: inherit;
+}
+.ha-tile--switch { cursor: pointer; }
+.ha-tile--switch.is-on { border-color: var(--green); background: var(--tag-bg); }
+.ha-tile--switch:disabled { opacity: 0.6; cursor: wait; }
+.ha-tile__navn { width: 100%; overflow: hidden; font-size: var(--fs-mellem); font-weight: 800; line-height: 1.08; text-overflow: ellipsis; white-space: nowrap; }
+.ha-tile__status { color: var(--muted); font-size: var(--fs-lille); font-weight: 850; letter-spacing: 0.06em; text-transform: uppercase; }
+.ha-tile--switch.is-on .ha-tile__status { color: var(--green); }
+.ha-tile__temp { font-size: min(var(--fs-temp), 3.2rem); font-weight: 850; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.ha-tile__entity { color: var(--faint); font-size: 0.75rem; font-weight: 600; }
+
+.ha-picker-group + .ha-picker-group { margin-top: clamp(16px, 2vw, 28px); padding-top: clamp(16px, 2vw, 28px); border-top: 1px solid var(--line); }
+.ha-picker-group h3 { margin: 0; color: var(--muted); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.ha-picker-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.ha-picker-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+.ha-picker-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-sunken); }
+.ha-picker-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ha-picker-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ha-picker-copy small { color: var(--faint); font-size: 0.78rem; }
+.ha-picker-name { width: 100%; }
+.ha-manual-row { display: flex; gap: 8px; margin-top: 12px; }
+.ha-manual-row input { flex: 1 1 auto; min-width: 0; }
+
 /* Tolv lige brede timekolonner. */
 .hourly { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(4px, 0.5vw, 10px); }
 .hour { display: flex; flex-direction: column; align-items: center; gap: clamp(1px, 0.2vw, 4px); padding: clamp(3px, 0.4vw, 8px) 2px; border: 1px solid transparent; border-radius: var(--radius-md); container-type: inline-size; }

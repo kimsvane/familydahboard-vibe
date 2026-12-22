@@ -110,8 +110,14 @@
 
         <div class="forside-bottom">
           <section class="panel forside-panel forside-panel--events">
-            <h2 class="forside-label">Familieaftaler de næste 24 timer</h2>
-            <div class="forside-events" id="forside-events"></div>
+            <div class="forside-tabs" role="tablist" aria-label="Visning i nederste venstre felt">
+              <button class="forside-tab" type="button" role="tab" data-forside-tab="events" aria-selected="true">Familieaftaler</button>
+              <button class="forside-tab" type="button" role="tab" data-forside-tab="switches" aria-selected="false">Home Assistant</button>
+              <button class="forside-tab" type="button" role="tab" data-forside-tab="temperatures" aria-selected="false">Temperaturer</button>
+            </div>
+            <div class="forside-events" id="forside-events" role="tabpanel" aria-label="Familieaftaler de næste 24 timer"></div>
+            <div class="forside-ha-grid" id="forside-ha-switches" role="tabpanel" aria-label="Home Assistant knapper" hidden></div>
+            <div class="forside-ha-temps" id="forside-ha-temperatures" role="tabpanel" aria-label="Temperaturer" hidden></div>
           </section>
 
           <section class="panel forside-panel forside-panel--chores" id="forside-chores-panel" hidden>
@@ -510,6 +516,13 @@
                 <option value="secondary">Sekundær — samme, plus dagens gøremål der kan vinges af</option>
               </select>
               <p class="muted small-copy">Sekundær viser gøremålene opdelt efter tidspunkt på dagen, så det aktuelle afsnit står fremst og skifter hen over dagen, og Aula-beskeder og huskelinjer løber som en ticker i bunden i stedet for i fødselsdagspanelet. På Gøremål-fanen ses altid alle gøremål.</p>
+              <label for="setting-forside-tab">Fane i nederste venstre felt på forsiden</label>
+              <select id="setting-forside-tab" name="forside_tab">
+                <option value="events">Familieaftaler de næste 24 timer</option>
+                <option value="switches">Home Assistant knapper/switches</option>
+                <option value="temperatures">Temperaturer</option>
+              </select>
+              <p class="muted small-copy">Fanerne kan også skiftes direkte på forsiden; valget gemmes som standardvisning.</p>
               <label for="setting-weather-icon-set">Vejrikoner</label>
               <select id="setting-weather-icon-set" name="weather_icon_set">
                 <option value="meteocons">Meteocons (amCharts) – SVG</option>
@@ -536,7 +549,36 @@
             </form>
           </article>
           <article class="panel settings-card wide">
-            <div class="panel-heading"><div><p class="eyebrow">Home Assistant</p><h2>Forbind dashboardet</h2></div></div>
+            <div class="panel-heading"><div><p class="eyebrow">Home Assistant</p><h2>Forbind og vælg enheder</h2></div><span class="status-badge" id="ha-settings-status">Ikke forbundet</span></div>
+            <p class="section-copy">Forbind dashboardet til Home Assistant for at tænde og slukke lys og andre knapper samt vise temperaturer på forsiden. Opret et <strong>langt adgangstoken</strong> i Home Assistant under Indstillinger → Personer → din profil → Sikkerhed.</p>
+            <form id="ha-settings-form" class="stack-form">
+              <label for="setting-ha-url">Home Assistant-adresse</label>
+              <input id="setting-ha-url" name="homeassistant_url" type="text" maxlength="300" placeholder="http://homeassistant.local:8123" autocomplete="off">
+              <label for="setting-ha-token">Langt adgangstoken</label>
+              <input id="setting-ha-token" name="homeassistant_token" type="password" maxlength="300" placeholder="Lad stå tomt for at beholde det gemte token" autocomplete="new-password">
+              <p class="muted small-copy">Tokenet gemmes kun på serveren og sendes aldrig til browseren.</p>
+              <div class="section-actions">
+                <button class="button secondary" id="ha-discover-button" type="button">Test og find enheder</button>
+                <button class="button primary" type="submit">Gem forbindelse</button>
+              </div>
+              <p class="muted small-copy" id="ha-settings-help"></p>
+            </form>
+            <div id="ha-pickers" class="ha-pickers" hidden>
+              <div class="ha-picker-group">
+                <div class="panel-heading"><div><h3>Knapper og switches</h3><p class="muted small-copy">Vælg hvad der skal kunne tændes og slukkes fra forsiden, fx lys i stue og køkken.</p></div></div>
+                <div id="ha-switches-list" class="ha-picker-list"></div>
+                <div class="ha-manual-row"><input id="ha-switch-manual" type="text" placeholder="light.stue_lys" maxlength="80" aria-label="Tilføj knap efter entity-id"><button class="button secondary compact" type="button" data-ha-manual="switches">Tilføj knap</button></div>
+              </div>
+              <div class="ha-picker-group">
+                <div class="panel-heading"><div><h3>Temperaturer</h3><p class="muted small-copy">Vælg de sensorer, hvis temperatur skal vises på forsiden.</p></div></div>
+                <div id="ha-temperatures-list" class="ha-picker-list"></div>
+                <div class="ha-manual-row"><input id="ha-temperature-manual" type="text" placeholder="sensor.stue_temperatur" maxlength="80" aria-label="Tilføj temperatur efter entity-id"><button class="button secondary compact" type="button" data-ha-manual="temperatures">Tilføj sensor</button></div>
+              </div>
+              <p class="muted small-copy">Valg og navne gemmes med det samme. Navnefeltet kan bruges til at give enheder et kortere navn på forsiden.</p>
+            </div>
+          </article>
+          <article class="panel settings-card wide">
+            <div class="panel-heading"><div><p class="eyebrow">Home Assistant</p><h2>Vis dashboardet i Home Assistant</h2></div></div>
             <p class="section-copy">Åbn Home Assistant → Indstillinger → Dashboards → Layout, og tilføj et iframe-panel med denne adresse:</p>
             <div class="copy-row"><code id="dashboard-url">—</code><button class="button secondary compact" id="copy-url-button" type="button">Kopiér</button></div>
             <p class="muted small-copy">Integrationen i mappen <code>homeassistant/</code> kan tilføjes som en custom integration eller bruges til Lovelace-kortet.</p>

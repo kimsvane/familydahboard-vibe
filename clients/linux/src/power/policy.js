@@ -39,6 +39,7 @@ const DEFAULTS = Object.freeze({
     staticRotation: 'none',
     // 'rotate' viser én besked ad gangen uden animation (lav CPU).
     // 'scroll' er den rullende ticker fra dashboardets CSS.
+    // 'off' skjuler bundstriben helt (mindst CPU og varme).
     ticker: 'rotate',
   },
   brightness: {

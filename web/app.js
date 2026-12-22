@@ -50,6 +50,11 @@ const state = {
   aulaOpenThread: "",
   aulaSchoolFallback: [],
   chores: null,
+  forsideTab: "events",
+  ha: null,
+  haDiscovery: null,
+  haTimer: null,
+  haBusy: false,
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -225,6 +230,8 @@ function showLogin() {
   state.cameraRetryTimer = null;
   if (state.themeTimer) window.clearInterval(state.themeTimer);
   state.themeTimer = null;
+  if (state.haTimer) window.clearInterval(state.haTimer);
+  state.haTimer = null;
   stopDetectTimers();
   appShell.hidden = true;
   loginScreen.hidden = false;
@@ -240,6 +247,12 @@ function showApp() {
   state.clockTimer = window.setInterval(updateClock, 1000);
   if (state.refreshTimer) window.clearInterval(state.refreshTimer);
   state.refreshTimer = window.setInterval(() => loadSummary(true), 60000);
+  if (state.haTimer) window.clearInterval(state.haTimer);
+  state.haTimer = window.setInterval(() => {
+    if (state.activeView !== "forside") return;
+    if (state.forsideTab === "events" && !state.settings?.homeassistant_configured) return;
+    loadHaState();
+  }, 15000);
   watchTheme();
   loadCameras(true);
   if (state.settings.notes_imap_configured) loadIcloudNote(true);
@@ -899,6 +912,124 @@ function renderForsideHints(hints = []) {
   }).join("");
 }
 
+function forsideTab(settings = state.settings) {
+  return ["events", "switches", "temperatures"].includes(settings?.forside_tab)
+    ? settings.forside_tab
+    : "events";
+}
+
+function applyForsideTab(tab) {
+  const valgt = ["events", "switches", "temperatures"].includes(tab) ? tab : "events";
+  state.forsideTab = valgt;
+  $$("[data-forside-tab]").forEach((button) => {
+    button.setAttribute("aria-selected", button.dataset.forsideTab === valgt ? "true" : "false");
+  });
+  const aftaler = $("#forside-events");
+  const knapper = $("#forside-ha-switches");
+  const temperaturer = $("#forside-ha-temperatures");
+  if (aftaler) aftaler.hidden = valgt !== "events";
+  if (knapper) knapper.hidden = valgt !== "switches";
+  if (temperaturer) temperaturer.hidden = valgt !== "temperatures";
+  if (valgt === "switches") renderHaSwitches();
+  if (valgt === "temperatures") renderHaTemperatures();
+  if (valgt !== "events" && !state.ha) loadHaState();
+}
+
+async function setForsideTab(tab) {
+  applyForsideTab(tab);
+  const select = $("#setting-forside-tab");
+  if (select) select.value = state.forsideTab;
+  try {
+    await api("/api/settings", { method: "PATCH", body: { forside_tab: state.forsideTab } });
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+function haEmptyText(ha, what) {
+  if (ha?.error) return ha.error;
+  if (!ha?.configured && !(ha?.switches || []).length && !(ha?.temperatures || []).length) {
+    return "Forbind Home Assistant under Indstillinger for at se " + what + ".";
+  }
+  return `Ingen ${what} valgt endnu. Vælg dem under Indstillinger.`;
+}
+
+/// Knapperne vises som store fliser med tydelig tændt/slukket-status, så de
+/// kan bruges fra vægskærmen og ikke kun med mus.
+function renderHaSwitches() {
+  const target = $("#forside-ha-switches");
+  if (!target) return;
+  const ha = state.ha || {};
+  const items = Array.isArray(ha.switches) ? ha.switches : [];
+  if (!items.length) {
+    target.innerHTML = `<p class="forside-empty">${escapeHtml(haEmptyText(ha, "knapper"))}</p>`;
+    return;
+  }
+  target.innerHTML = items.map((item) => {
+    const on = item.on === true;
+    const status = item.unavailable ? "Ikke tilgængelig" : (on ? "Tændt" : "Slukket");
+    return `<button class="ha-tile ha-tile--switch${on ? " is-on" : ""}" type="button" data-ha-entity="${escapeHtml(item.entity_id)}" data-ha-service="${on ? "turn_off" : "turn_on"}" aria-pressed="${on ? "true" : "false"}"${item.unavailable ? " disabled" : ""}><span class="ha-tile__navn">${escapeHtml(item.name || item.entity_id)}</span><span class="ha-tile__status">${escapeHtml(status)}</span></button>`;
+  }).join("");
+}
+
+function renderHaTemperatures() {
+  const target = $("#forside-ha-temperatures");
+  if (!target) return;
+  const ha = state.ha || {};
+  const items = Array.isArray(ha.temperatures) ? ha.temperatures : [];
+  if (!items.length) {
+    target.innerHTML = `<p class="forside-empty">${escapeHtml(haEmptyText(ha, "temperaturer"))}</p>`;
+    return;
+  }
+  target.innerHTML = items.map((item) => {
+    const tekst = item.unavailable || item.value === null || item.value === undefined
+      ? "--"
+      : `${item.value}${item.unit || "°C"}`;
+    return `<div class="ha-tile"><span class="ha-tile__navn">${escapeHtml(item.name || item.entity_id)}</span><span class="ha-tile__temp">${escapeHtml(tekst)}</span><span class="ha-tile__entity">${escapeHtml(item.entity_id)}</span></div>`;
+  }).join("");
+}
+
+function renderHaForside() {
+  renderHaSwitches();
+  renderHaTemperatures();
+}
+
+async function loadHaState() {
+  try {
+    state.ha = await api("/api/homeassistant/state");
+  } catch (error) {
+    state.ha = {
+      configured: !!state.settings?.homeassistant_configured,
+      switches: [],
+      temperatures: [],
+      error: error.message,
+    };
+  }
+  renderHaForside();
+}
+
+async function haToggle(entityId, service, button) {
+  if (state.haBusy) return;
+  state.haBusy = true;
+  if (button) button.disabled = true;
+  try {
+    const updated = await api("/api/homeassistant/toggle", {
+      method: "POST",
+      body: { entity_id: entityId, service },
+    });
+    if (state.ha && Array.isArray(state.ha.switches)) {
+      state.ha.switches = state.ha.switches.map((item) => (item.entity_id === entityId ? updated : item));
+    }
+    renderHaSwitches();
+  } catch (error) {
+    showToast(error.message, true);
+    await loadHaState();
+  } finally {
+    state.haBusy = false;
+    if (button) button.disabled = false;
+  }
+}
+
 function renderForside(summary) {
   const settings = summary?.settings || {};
   renderForsideHours(summary?.weather, settings);
@@ -906,6 +1037,7 @@ function renderForside(summary) {
   renderForsideBirthday(summary?.birthdays || []);
   renderForsideHints(summary?.event_hints || []);
   renderForsideChores();
+  applyForsideTab(forsideTab(settings));
 }
 
 
@@ -1807,6 +1939,7 @@ function renderSettings(summary) {
   $("#setting-theme-day").value = settings.theme_day_start || "07:00";
   $("#setting-theme-night").value = settings.theme_night_start || "20:00";
   if ($("#setting-forside-layout")) $("#setting-forside-layout").value = forsideLayout(settings);
+  if ($("#setting-forside-tab")) $("#setting-forside-tab").value = forsideTab(settings);
   if ($("#setting-season-theme")) $("#setting-season-theme").value = seasonTheme(settings);
   if ($("#setting-weather-icon-set")) {
     const weatherSet = settings.weather_icon_set || "meteocons";
@@ -1890,6 +2023,169 @@ function renderSettings(summary) {
   }
   const loggingForm = $("#logging-form");
   if (loggingForm) loggingForm.elements.log_level.value = settings.log_level || "warning";
+  renderHaSettings(settings);
+}
+
+function parseHaItems(raw) {
+  if (Array.isArray(raw)) return raw;
+  try {
+    const parsed = JSON.parse(String(raw || "[]"));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function haSettingKey(kind) {
+  return kind === "switches" ? "homeassistant_switches" : "homeassistant_temperatures";
+}
+
+function haPickerList(kind, settings) {
+  const selected = parseHaItems(settings?.[haSettingKey(kind)]);
+  const discovered = Array.isArray(state.haDiscovery?.[kind]) ? state.haDiscovery[kind] : [];
+  const selectedById = new Map(selected.map((item) => [item.entity_id, item]));
+  const rows = discovered.map((item) => {
+    const saved = selectedById.get(item.entity_id);
+    return {
+      entity_id: item.entity_id,
+      name: item.name || item.entity_id,
+      customName: saved?.name || "",
+      checked: !!saved,
+      meta: kind === "temperatures"
+        ? `${item.state ?? "–"}${item.unit || ""}`
+        : item.state || "",
+    };
+  });
+  const seen = new Set(discovered.map((item) => item.entity_id));
+  selected.forEach((item) => {
+    if (seen.has(item.entity_id)) return;
+    rows.push({
+      entity_id: item.entity_id,
+      name: item.name || item.entity_id,
+      customName: item.name || "",
+      checked: true,
+      meta: "Tilføjet manuelt",
+    });
+  });
+  return rows;
+}
+
+function renderHaPickers(settings = state.summary?.settings || {}) {
+  ["switches", "temperatures"].forEach((kind) => {
+    const target = $(kind === "switches" ? "#ha-switches-list" : "#ha-temperatures-list");
+    if (!target) return;
+    const rows = haPickerList(kind, settings);
+    if (!rows.length) {
+      target.innerHTML = state.haDiscovery
+        ? `<p class="muted small-copy">Ingen ${kind === "switches" ? "knapper eller switches" : "temperatursensorer"} fundet i Home Assistant.</p>`
+        : `<p class="muted small-copy">Tryk “Test og find enheder” for at hente listen, eller tilføj et entity-id nedenfor.</p>`;
+      return;
+    }
+    target.innerHTML = rows.map((row, index) => {
+      const checkboxId = `ha-${kind}-${index}`;
+      return `<div class="ha-picker-row"><input id="${checkboxId}" type="checkbox" data-ha-kind="${kind}" value="${escapeHtml(row.entity_id)}"${row.checked ? " checked" : ""}><label class="ha-picker-copy" for="${checkboxId}"><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(row.entity_id)}${row.meta ? ` · ${escapeHtml(row.meta)}` : ""}</small></label><input class="ha-picker-name" type="text" data-ha-kind="${kind}" data-ha-name="${escapeHtml(row.entity_id)}" value="${escapeHtml(row.customName)}" placeholder="${escapeHtml(row.name)}" maxlength="60" aria-label="Visningsnavn for ${escapeHtml(row.entity_id)}"></div>`;
+    }).join("");
+  });
+}
+
+function renderHaSettings(settings) {
+  const form = $("#ha-settings-form");
+  if (!form) return;
+  // En baggrundsopdatering må ikke overskrive noget, brugeren er i gang
+  // med at indtaste i forbindelsesformularen.
+  if (document.activeElement !== form.elements.homeassistant_url) {
+    form.elements.homeassistant_url.value = settings.homeassistant_url || "";
+  }
+  if (document.activeElement !== form.elements.homeassistant_token) {
+    form.elements.homeassistant_token.value = "";
+  }
+  const badge = $("#ha-settings-status");
+  badge.textContent = settings.homeassistant_configured ? "Forbundet" : "Ikke forbundet";
+  badge.classList.toggle("ok", !!settings.homeassistant_configured);
+  badge.classList.toggle("error", !settings.homeassistant_configured);
+  const help = $("#ha-settings-help");
+  if (help && !state.haDiscovery) {
+    help.textContent = settings.homeassistant_configured
+      ? "Forbindelsen er gemt. Lad tokenfeltet stå tomt for at beholde det nuværende token."
+      : "";
+  }
+  const pickers = $("#ha-pickers");
+  if (pickers) pickers.hidden = false;
+  renderHaPickers(settings);
+}
+
+async function saveHaSelection(kind, extra = []) {
+  const checkboxes = $$(`input[type="checkbox"][data-ha-kind="${kind}"]`);
+  const names = new Map(
+    $$(`input[data-ha-name][data-ha-kind="${kind}"]`).map((input) => [input.dataset.haName, input.value.trim()]),
+  );
+  const byId = new Map();
+  checkboxes.filter((box) => box.checked).forEach((box) => {
+    const entityId = box.value.trim().toLowerCase();
+    if (entityId) byId.set(entityId, { entity_id: entityId, name: names.get(entityId) || "" });
+  });
+  extra.forEach((item) => {
+    if (item?.entity_id && !byId.has(item.entity_id)) byId.set(item.entity_id, item);
+  });
+  await api("/api/settings", { method: "PATCH", body: { [haSettingKey(kind)]: JSON.stringify([...byId.values()]) } });
+  await loadSummary(true);
+  await loadHaState();
+}
+
+function addManualHaEntity(kind) {
+  const input = $(kind === "switches" ? "#ha-switch-manual" : "#ha-temperature-manual");
+  const entityId = (input?.value || "").trim().toLowerCase();
+  const pattern = kind === "switches"
+    ? /^(light|switch|input_boolean|fan)\.[a-z][a-z0-9_]*$/
+    : /^sensor\.[a-z][a-z0-9_]*$/;
+  if (!pattern.test(entityId)) {
+    showToast(
+      kind === "switches" ? "Angiv en knap, fx light.stue_lys" : "Angiv en sensor, fx sensor.stue_temperatur",
+      true,
+    );
+    return;
+  }
+  const current = parseHaItems(state.summary?.settings?.[haSettingKey(kind)]);
+  if (current.some((item) => item.entity_id === entityId)) {
+    showToast("Enheden er allerede valgt");
+    input.value = "";
+    return;
+  }
+  input.value = "";
+  saveHaSelection(kind, [{ entity_id: entityId, name: "" }]).catch((error) => showToast(error.message, true));
+}
+
+async function discoverHaEntities() {
+  const button = $("#ha-discover-button");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const form = $("#ha-settings-form");
+    const values = {};
+    const url = form.elements.homeassistant_url.value.trim();
+    const token = form.elements.homeassistant_token.value.trim();
+    if (url) values.homeassistant_url = url;
+    if (token) values.homeassistant_token = token;
+    if (Object.keys(values).length) {
+      await api("/api/settings", { method: "PATCH", body: values });
+      await loadSummary(true);
+    }
+    const result = await api("/api/homeassistant/discover");
+    state.haDiscovery = result;
+    renderHaPickers();
+    await loadHaState();
+    const help = $("#ha-settings-help");
+    if (help) {
+      help.textContent = `Fandt ${result.switches.length} knapper og ${result.temperatures.length} temperaturer. Vælg dem ovenfor.`;
+    }
+    showToast("Home Assistant-enheder hentet");
+  } catch (error) {
+    const help = $("#ha-settings-help");
+    if (help) help.textContent = `Sidste fejl: ${error.message}`;
+    showToast(error.message, true);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function toggleRemindersSourceFields(source) {
@@ -2881,6 +3177,7 @@ async function loadSummary(silent = false) {
   try {
     state.summary = await api("/api/dashboard/summary?days=14");
     renderSummary();
+    if (state.settings?.homeassistant_configured || state.forsideTab !== "events") loadHaState();
     showApp();
     setConnection(true);
     if (state.activeView === "calendar") loadCalendarEvents();
@@ -3609,6 +3906,39 @@ function bindEvents() {
     } catch (error) {
       showToast(error.message, true);
     }
+  });
+  $$("[data-forside-tab]").forEach((button) => {
+    button.addEventListener("click", () => setForsideTab(button.dataset.forsideTab));
+  });
+  $("#forside-ha-switches")?.addEventListener("click", (event) => {
+    const tile = event.target.closest?.("[data-ha-entity]");
+    if (tile) haToggle(tile.dataset.haEntity, tile.dataset.haService || "toggle", tile);
+  });
+  $("#ha-settings-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+    if (!values.homeassistant_token) delete values.homeassistant_token;
+    try {
+      await api("/api/settings", { method: "PATCH", body: values });
+      state.haDiscovery = null;
+      await loadSummary(true);
+      await loadHaState();
+      showToast("Home Assistant-forbindelse gemt");
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  });
+  $("#ha-discover-button")?.addEventListener("click", discoverHaEntities);
+  $("#ha-pickers")?.addEventListener("change", (event) => {
+    const input = event.target;
+    const kind = input.dataset?.haKind;
+    if (!kind) return;
+    if (input.matches?.('input[data-ha-name]') || input.type === "checkbox") {
+      saveHaSelection(kind).catch((error) => showToast(error.message, true));
+    }
+  });
+  $$("[data-ha-manual]").forEach((button) => {
+    button.addEventListener("click", () => addManualHaEntity(button.dataset.haManual));
   });
   $("#copy-url-button").addEventListener("click", async () => { await navigator.clipboard?.writeText(window.location.origin); showToast("Adresse kopieret"); });
   $("#quick-checklist-form").addEventListener("submit", async (event) => {

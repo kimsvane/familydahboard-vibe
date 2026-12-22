@@ -30,6 +30,12 @@ Call `familydashboard.refresh` to refresh immediately instead of waiting for the
 action: familydashboard.refresh
 ```
 
+## Control Home Assistant devices from the dashboard
+
+The dashboard can also connect the other way: from **Settings → Home Assistant → Connect and choose devices**, enter the Home Assistant base URL (for example `http://homeassistant.local:8123`) and a Home Assistant long-lived access token created under **Profile → Security**. Press **Test and find entities** to list switchable entities (`light`, `switch`, `input_boolean`, `fan`) and temperature sensors (`sensor` with a temperature unit or device class). Tick the entities to show, optionally give each a short display name, and add entities manually by `entity_id` if needed.
+
+The bottom-left panel on the front page has three tabs: family appointments (next 24 hours), Home Assistant switches, and temperatures. Clicking a tab saves it as the default view. The token is stored only in the dashboard database and is sent solely as an `Authorization: Bearer ...` header to Home Assistant; it is never exposed to the browser.
+
 ## Install the Lovelace card
 
 1. Copy `www/family-dashboard-card.js` to `<home-assistant-config>/www/family-dashboard-card.js`.

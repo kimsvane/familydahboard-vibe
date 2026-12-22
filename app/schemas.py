@@ -237,6 +237,11 @@ class SettingsUpdate(Model):
     show_seconds: Optional[bool] = None
     weather_enabled: Optional[bool] = None
     forside_layout: Optional[Literal["primary", "secondary"]] = None
+    forside_tab: Optional[Literal["events", "switches", "temperatures"]] = None
+    homeassistant_url: Optional[str] = Field(default=None, max_length=300)
+    homeassistant_token: Optional[str] = Field(default=None, max_length=300)
+    homeassistant_switches: Optional[str] = Field(default=None, max_length=20000)
+    homeassistant_temperatures: Optional[str] = Field(default=None, max_length=20000)
     season_theme: Optional[Literal["none", "jul", "halloween", "foraar", "efteraar", "sommer"]] = None
     theme: Optional[Literal["auto", "dark", "light"]] = None
     theme_day_start: Optional[str] = Field(
@@ -273,6 +278,11 @@ class SettingsUpdate(Model):
     today_columns: Optional[int] = Field(default=None, ge=1, le=8)
     today_custom_css: Optional[str] = Field(default=None, max_length=20000)
     weather_icon_set: Optional[Literal["meteocons", "erikflowers", "weathericons"]] = None
+
+
+class HaToggleRequest(Model):
+    entity_id: str = Field(min_length=1, max_length=80)
+    service: Literal["turn_on", "turn_off", "toggle"] = "toggle"
 
 
 class NotesIcloudSaveRequest(Model):
